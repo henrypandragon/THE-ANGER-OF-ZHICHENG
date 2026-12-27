@@ -1,0 +1,47 @@
+extends RefCounted
+const PROFILE={
+	"voice":preload("res://characters/val_voice.gd"),
+	# Match hat crown, brim and shoulder span. Do not stretch lunges to standing height.
+	"body_fit":{
+		"walk":[0.94,0.94,0.94,0.94,0.94,0.94,0.94,0.94],
+		"slash":[1.02,1.01,1.02,0.95,0.97,0.97],
+		"reverse":[0.93,0.94,0.95,1.03,1.055,1.01],
+		"cross":[0.94,0.93,0.93,0.98,0.99,0.99],
+		"air":[1.03,1.01,1.0,1.0],
+		"dance":[1.0,0.985,1.05,1.07,1.0,1.03,1.05,1.035,0.96,0.985,0.99,1.015,0.97,1.04,1.03,1.0],
+		"execution":[0.99,0.94,0.975,0.96,0.96,1.0,0.995,0.99],
+		"fire":[0.96,0.955,0.955,1.0],
+		"hurt":[0.97,0.965,1.015,1.05]},
+	"weapon_layer":preload("res://characters/val_weapons.gd"),
+	"support":preload("res://characters/assist_motion.gd").VAL,
+	"clips":preload("res://characters/val_motion.gd").CLIPS,
+	"contacts":{"slash":3,"reverse":3,"cross":3,"air":2,"fire":2},
+	"portrait":preload("res://art/menu/brass_cut.png"),
+	"id":"brass","title":"瓦伦希娜","tag":"弹药  /  反击","hint":"空格装弹，下 I 发动六段刀剑乱舞","accent":Color("ffb859"),
+	"sheet":1,"extra":preload("res://art/motions/valencina_extra.png"),
+	"body":preload("res://art/motions/valencina.png"),"original_axis":-1,
+	"origin":[Vector2(274,488),Vector2(810,488),Vector2(1308,489),Vector2(309,982),Vector2(786,997),Vector2(1279,997)],
+	"alpha_floor":54,
+	"pivot":[Vector2(263,467),Vector2(763,480),Vector2(1282,433),Vector2(234,1000),Vector2(779,987),Vector2(1323,980)],
+	"scale":{0:1.02,1:0.99,2:1.05,3:1.00,4:1.02,5:1.02,6:1.06,7:1.04,8:1.04,9:1.04,10:1.04,11:1.04,12:1.07,13:0.98,14:0.98,15:1.0,16:1.0,17:1.03},
+	"fire":preload("res://art/motions/val_fire.png"),
+	"edges":preload("res://art/motions/val_edges.png"),
+	"air":preload("res://art/motions/val_air.png"),
+	# Free rectangles let the fully-extended gunblade exceed one square.
+	"regions":{
+		1:["fire",Rect2(0,0,748,437),Vector2(433,425)],
+		3:["fire",Rect2(753,0,919,437),Vector2(1255,405)],
+		4:["fire",Rect2(0,438,836,503),Vector2(430,920)],
+		10:["air",Rect2(836,0,836,502),Vector2(1188,477)],
+		11:["air",Rect2(0,503,836,438),Vector2(412,917)],
+		12:["air",Rect2(836,503,836,438),Vector2(1259,923)],
+		17:["fire",Rect2(836,438,836,503),Vector2(1238,918)],
+		13:["edges",Rect2(0,0,862,466),Vector2(462,453)],
+		14:["edges",Rect2(863,0,809,466),Vector2(1170,453)],
+		15:["edges",Rect2(0,467,834,474),Vector2(530,909)],
+		16:["edges",Rect2(835,467,837,474),Vector2(1263,900)]},
+	"speed":10,"range":315,"trait":"ammo","ammo":6,
+	"parry_frames":12,"parry_name":"预知眼",
+	"names":["弯刀斜斩","返月","双刃绞","回身斩","逆锋","绊足","踏步斩","退步斩","掠刃","回切","落铳","坠锋","碎甲","铳鸣","破空礼","埋火","穿甲令","退射","空中速射","处决令","铁幕齐鸣","刀剑乱舞","枪剑防反","刀背"],
+	"routes":["J → J → J → J","J → 前 U → I","上 J → K → J → J → 下 J","前 J → 下 U → U","J → J → 上 U → 上 I","防反 → 前 U → 下 I"]
+}

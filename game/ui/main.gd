@@ -1,0 +1,379 @@
+extends "res://ui/screens.gd"
+var held_edges:=[0,0]
+var replay_return:=Screen.RESULT
+var library_return:=Screen.HOME
+var return_cursor:=0
+var gallery_time:=0.0
+var music:=AudioStreamPlayer.new()
+
+func _ready()->void:
+	super()
+	var loop:AudioStreamWAV=preload("res://audio/duel.wav").duplicate()
+	loop.loop_end=roundi(loop.get_length()*loop.mix_rate)
+	loop.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	music.stream=loop
+	music.volume_db=-60.0
+	add_child(music)
+	AudioServer.add_bus_effect(0,AudioEffectLimiter.new())
+	get_tree().auto_accept_quit=false
+	get_window().focus_exited.connect(lose_focus)
+	if not test_mode and OS.get_cmdline_user_args().has("--demo"):
+		latest=preload("res://modes/demo.gd").make(roster)
+		if latest.is_empty():
+			push_error("Demo did not reach a decision")
+			return
+		print("DEMO prepared ",latest.wins," parries ",latest.stats[1].parry," chain ",latest.stats[0].best)
+		replay()
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_WM_CLOSE_REQUEST: shutdown()
+
+func shutdown()->void:
+	silent=true
+	speech.clear_lines()
+	hush()
+	music.stop()
+	# Let the audio server finish mixing the stopped voices before the scene exits.
+	await get_tree().create_timer(0.12).timeout
+	get_tree().quit()
+
+func update_music(dt:float)->void:
+	var in_match:=screen==Screen.DUEL or screen==Screen.PAUSE
+	if silent or data.music_level==0 or not in_match:
+		if music.playing: music.stop()
+		return
+	if not music.playing:
+		music.volume_db=-50.0
+		music.play()
+	var level:float=-10.0+linear_to_db(data.music_level/10.0)
+	if screen==Screen.PAUSE or focus>0 or not duel.sim.dance.is_empty(): level-=20.0
+	elif speech.remaining>0: level-=6.0
+	music.volume_db=move_toward(music.volume_db,level,dt*(690.0 if level<music.volume_db else 56.0))
+
+func lose_focus()->void:
+	if screen==Screen.DUEL and not test_mode:
+		goto(Screen.PAUSE)
+
+func _process(dt:float)->void:
+	update_music(dt)
+	ambient+=dt
+	since+=dt
+	if screen==Screen.THEATER and gallery_auto:
+		gallery_time+=dt
+		if gallery_time>=(0.32 if gallery_group=="base" else (0.069 if gallery_group=="walk" else 0.123)):
+			gallery_frame=(gallery_frame+1)%gallery_ids().size()
+			gallery_time=0.0
+	queue_redraw()
+
+func _physics_process(_dt:float)->void:
+	if screen==Screen.RESULT and speech.remaining>0: speech.clock_tick()
+	if test_mode or screen!=Screen.DUEL: return
+	run_tick()
+
+func run_tick(by_frame:=false)->void:
+	if duel.paused_lab and not by_frame: return
+	var pads:=Input.get_connected_joypads()
+	var p1=-1
+	var p2=-1
+	if pads.size()>0:
+		if mode==Match.LOCAL and pads.size()==1: p2=pads[0]
+		else: p1=pads[0]
+	if pads.size()>1: p2=pads[1]
+	var one:int=B.human(data.keys[0],p1)|held_edges[0]
+	var two:int=B.human(data.keys[1],p2)|held_edges[1] if mode==Match.LOCAL else 0
+	held_edges=[0,0]
+	advance_match(one,two,by_frame)
+
+func advance_match(one:int,two:int,by_frame:=false)->void:
+	duel.step(one,two,by_frame)
+	speech.advance(duel,0 if silent else data.voice_level)
+	process_combat()
+	if duel.intro==30: sfx(PARRY,-11,0.77)
+	if duel.outro==92: sfx(HEAVY,-8,0.62)
+	if duel.done:
+		if mode==Match.REPLAY:
+			close_replay()
+			return
+		latest=duel.recap()
+		speech.end_match(duel.wins)
+		best_update=false
+		if mode==Match.SOLO:
+			var points=Sim.breakdown(duel.stats[0])[2]
+			best_update=data.record(roster[picks[0]].id,difficulty,points)
+		goto(Screen.RESULT)
+
+func goto(target:int,index:=0)->void:
+	if target in [Screen.DUEL,Screen.PAUSE,Screen.MOVES,Screen.THEATER]:
+		speech.stream_paused=target!=Screen.DUEL or (duel!=null and duel.paused_lab)
+	elif target!=Screen.RESULT or screen!=Screen.DUEL or duel==null or duel.mode==Match.REPLAY:
+		speech.clear_lines()
+	screen=target
+	cursor=index
+	since=0.0
+	hover=""
+	hit_areas.clear()
+	mouse_default_cursor_shape=CURSOR_ARROW
+	held_edges=[0,0]
+	if target!=Screen.DUEL: hush()
+	queue_redraw()
+
+func new_match()->void:
+	if mode==Match.REPLAY:
+		duel=Match.new(roster,latest.ids,latest.tier,mode,latest.archive)
+	else:
+		duel=Match.new(roster,picks,difficulty,mode)
+	duel.key_labels=data.names(0)
+	reset_stage()
+	speech.begin(duel)
+	goto(Screen.DUEL)
+
+func replay()->void:
+	if latest.is_empty(): return
+	replay_return=screen
+	mode=Match.REPLAY
+	new_match()
+
+func close_replay()->void:
+	if OS.get_cmdline_user_args().has("--demo") and duel.done:
+		print("DEMO finished ",duel.wins," replay exact ",duel.stats==latest.stats)
+	mode=latest.mode
+	picks=latest.ids.duplicate()
+	difficulty=latest.tier
+	goto(replay_return,2 if replay_return==Screen.RESULT else 0)
+
+func commands()->void:
+	library_return=screen
+	if screen==Screen.DUEL: library_return=Screen.PAUSE
+	dossier=picks[1 if screen==Screen.PICK and cursor==1 else 0]
+	guide_page=0
+	return_cursor=cursor
+	goto(Screen.MOVES)
+
+func back()->void:
+	if capture>=0:
+		capture=-1
+		return
+	match screen:
+		Screen.HOME: cursor=HOME_NAMES.size()-1
+		Screen.MOVES: goto(library_return,return_cursor)
+		Screen.PAUSE: goto(Screen.DUEL)
+		Screen.DUEL: goto(Screen.PAUSE)
+		Screen.THEATER:
+			gallery_auto=false
+			goto(Screen.MOVES)
+		Screen.KEYS: goto(Screen.OPTIONS,keyseat+6)
+		Screen.RECORDS: goto(Screen.HOME,4)
+		Screen.OPTIONS: goto(Screen.HOME,5)
+		Screen.PICK: goto(Screen.HOME,mode)
+		_: goto(Screen.HOME)
+
+func change(delta:int,horizontal:bool)->void:
+	match screen:
+		Screen.HOME: cursor=posmod(cursor+delta,7)
+		Screen.PICK:
+			if horizontal:
+				if cursor<2: picks[cursor]=posmod(picks[cursor]+delta,roster.size())
+				elif cursor==2: difficulty=posmod(difficulty+delta,3)
+			else:
+				cursor=posmod(cursor+delta,4)
+				if mode==Match.LOCAL and cursor==2: cursor+=delta
+		Screen.MOVES: dossier=posmod(dossier+delta,roster.size())
+		Screen.THEATER:
+			gallery_auto=false
+			if horizontal:
+				gallery_frame=posmod(gallery_frame+delta,gallery_ids().size())
+			else:
+				var list:=gallery_list()
+				choose_group(list[posmod(list.find(gallery_group)+delta,list.size())])
+		Screen.OPTIONS:
+			if not horizontal: cursor=posmod(cursor+delta,9)
+			elif cursor<3:
+				data.levels[cursor]=posmod(data.levels[cursor]+delta,11 if cursor==0 else 4)
+				data.save()
+			elif cursor==3:
+				data.music_level=posmod(data.music_level+delta,11)
+				data.save()
+			elif cursor==4:
+				data.voice_level=posmod(data.voice_level+delta,11)
+				data.save()
+			elif cursor==5: fullscreen()
+		Screen.KEYS:
+			var count:int=data.keys[keyseat].size()
+			cursor=posmod(cursor+delta*((count+1)/2 if horizontal else 1),count)
+		Screen.RESULT: cursor=posmod(cursor+delta,4)
+		Screen.PAUSE: cursor=posmod(cursor+delta,3 if mode==Match.REPLAY else 5)
+	hover=""
+	sfx(PARRY,-26,1.8,0.025)
+
+func fullscreen()->void:
+	if test_mode: return
+	var was_full=DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if was_full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+func confirm()->void:
+	match screen:
+		Screen.HOME:
+			match cursor:
+				0,1,2:
+					mode=cursor
+					goto(Screen.PICK)
+				3: commands()
+				4: goto(Screen.RECORDS)
+				5: goto(Screen.OPTIONS)
+				6: shutdown()
+		Screen.PICK:
+			if cursor==3: new_match()
+			else: change(1,false)
+		Screen.MOVES: guide_page=1-guide_page
+		Screen.THEATER: gallery_auto=not gallery_auto
+		Screen.RECORDS: replay()
+		Screen.PAUSE:
+			if mode==Match.REPLAY:
+				match cursor:
+					0: goto(Screen.DUEL)
+					1: new_match()
+					2: close_replay()
+			else:
+				match cursor:
+					0: goto(Screen.DUEL)
+					1: commands()
+					2: new_match()
+					3: goto(Screen.PICK)
+					4: goto(Screen.HOME)
+		Screen.RESULT:
+			match cursor:
+				0: new_match()
+				1: goto(Screen.PICK)
+				2: replay()
+				3: goto(Screen.HOME)
+		Screen.OPTIONS:
+			if cursor<=5: change(1,true)
+			elif cursor<=7:
+				keyseat=cursor-6
+				goto(Screen.KEYS)
+			else:
+				data.keys=Profile.STANDARD.duplicate(true)
+				data.levels=[7,2,2]
+				data.music_level=5
+				data.voice_level=8
+				data.save()
+		Screen.KEYS: capture=cursor
+	sfx(SLASH,-19,1.54)
+
+func open_gallery()->void:
+	gallery_group="base"
+	gallery_dir=1
+	gallery_frame=0
+	gallery_auto=false
+	goto(Screen.THEATER)
+
+func press(key:int)->void:
+	if capture>=0:
+		if key==KEY_ESCAPE:
+			capture=-1
+		elif key not in [KEY_TAB,KEY_ENTER,KEY_KP_ENTER,KEY_NONE] and not (key>=KEY_F1 and key<=KEY_F12):
+			data.rebind(keyseat,capture,key)
+			capture=-1
+		return
+	if key==KEY_F11:
+		fullscreen()
+		return
+	if key==KEY_ESCAPE:
+		back()
+		return
+	if screen==Screen.DUEL:
+		if key==KEY_TAB and mode!=Match.REPLAY:
+			commands()
+			return
+		if key==KEY_ENTER and duel.intro>1:
+			duel.intro=1
+			return
+		if mode==Match.LAB and key>=KEY_F1 and key<=KEY_F7:
+			if key==KEY_F7:
+				duel.paused_lab=true
+				run_tick(true)
+			else:
+				duel.training_key(key)
+				if key==KEY_F3:
+					reset_stage()
+					speech.begin(duel)
+			speech.stream_paused=duel.paused_lab
+			return
+		if mode!=Match.REPLAY:
+			for seat in 2:
+				var index=data.keys[seat].find(key)
+				if index>=0: held_edges[seat]|=B.keyboard_bit(data.keys[seat],index)
+		return
+	match key:
+		KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_J: confirm()
+		KEY_UP,KEY_W: change(-1,false)
+		KEY_DOWN,KEY_S: change(1,false)
+		KEY_LEFT,KEY_A: change(-1,true)
+		KEY_RIGHT,KEY_D: change(1,true)
+		KEY_TAB:
+			if screen==Screen.PICK: commands()
+			elif screen in [Screen.MOVES,Screen.THEATER]: swap_actor()
+		KEY_R:
+			if screen==Screen.THEATER: gallery_dir*=-1
+		KEY_F8:
+			if screen==Screen.MOVES: open_gallery()
+		KEY_L:
+			if screen==Screen.HOME: notices.popup_centered()
+
+func pointer(code:String)->void:
+	if code.begins_with("row"):
+		cursor=code.substr(3).to_int()
+		confirm()
+	elif code.begins_with("tier"):
+		difficulty=code.substr(4).to_int()
+		cursor=2
+	elif code.begins_with("less"):
+		cursor=code.substr(4).to_int()
+		change(-1,true)
+	elif code.begins_with("clip"):
+		choose_group(code.substr(4))
+	elif code.begins_with("cel"):
+		gallery_frame=code.substr(3).to_int()
+		gallery_auto=false
+	elif code in ["p0-","p0+","p1-","p1+"]:
+		cursor=code[1].to_int()
+		change(1 if code.ends_with("+") else -1,true)
+	else:
+		match code:
+			"back","pause": back()
+			"replay": replay()
+			"start": new_match()
+			"guide","auto": confirm()
+			"switch": swap_actor()
+			"mirror": gallery_dir*=-1
+			"art": open_gallery()
+
+func _input(e:InputEvent)->void:
+	if notices and notices.visible: return
+	if e is InputEventKey and e.pressed and not e.echo:
+		press(e.keycode)
+	elif e is InputEventJoypadButton and e.pressed and capture<0:
+		if e.button_index==JOY_BUTTON_START: press(KEY_ESCAPE if screen==Screen.DUEL else KEY_ENTER)
+		elif screen!=Screen.DUEL:
+			var buttons={JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_UP:KEY_UP,
+				JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,
+				JOY_BUTTON_Y:KEY_TAB,JOY_BUTTON_X:KEY_F8}
+			if buttons.has(e.button_index): press(buttons[e.button_index])
+	elif e is InputEventMouseMotion or e is InputEventMouseButton:
+		var click:bool=e is InputEventMouseButton and e.pressed
+		if click and e.button_index==MOUSE_BUTTON_RIGHT:
+			back()
+			return
+		if capture>=0: return
+		var codes=hit_areas.keys()
+		codes.reverse()
+		for k in codes:
+			if hit_areas[k].has_point(e.position):
+				hover=k
+				if k.begins_with("row"): cursor=k.substr(3).to_int()
+				mouse_default_cursor_shape=CURSOR_POINTING_HAND
+				if click and e.button_index==MOUSE_BUTTON_LEFT: pointer(k)
+				return
+		hover=""
+		mouse_default_cursor_shape=CURSOR_ARROW
+	queue_redraw()

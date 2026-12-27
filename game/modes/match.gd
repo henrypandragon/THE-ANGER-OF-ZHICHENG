@@ -1,0 +1,172 @@
+extends RefCounted
+const Sim=preload("res://combat/simulation.gd")
+const Session=preload("res://combat/session.gd")
+const Brain=preload("res://combat/brain.gd")
+const B=preload("res://combat/buttons.gd")
+enum { SOLO, LAB, LOCAL, REPLAY }
+const TIERS=["简单","普通","困难"]
+const DUMMIES=["木桩","防守","跳跃","反击","电脑","回放"]
+var mode:int
+var packs:Array
+var ids:Array
+var tier:int
+var session
+var sim
+var brain
+var wins:=[0,0]
+var stats:=[]
+var round_no:=0
+var intro:=0
+var outro:=0
+var done:=false
+var archive:Array=[]
+var timeline:Array=[]
+var dummy:=0
+var box_view:=false
+var paused_lab:=false
+var recording:=false
+var tape:Array=[]
+var tape_i:=0
+var history:Array=[]
+var key_labels:Array=[]
+var held:=0
+var serial:=0
+var trail:Array=[]
+var player_masks:=[0,0]
+var events:Array=[]
+var seed_base:=0
+var last_combo:=[0,0]
+var combo_until:=[0,0]
+
+func _init(roster:Array,pick:Array,difficulty:int,kind:int,source:Array=[]):
+	packs=roster
+	ids=pick.duplicate()
+	tier=difficulty
+	mode=kind
+	archive=source if kind==REPLAY else []
+	stats=[Sim.blank(),Sim.blank()]
+	seed_base=randi_range(1,100000)
+	begin_round()
+
+func begin_round()->void:
+	round_no+=1
+	session=Session.new(packs,ids[0],ids[1],mode==LAB)
+	sim=session.sim
+	if mode==LAB:
+		sim.fighters[0].x=807
+		sim.fighters[1].x=996
+		session.base=sim.snapshot()
+		round_no=1
+	brain=Brain.new(1,tier,seed_base+round_no)
+	session.providers=[human_one,opponent]
+	if mode==REPLAY:
+		timeline=archive[round_no-1]
+	intro=0 if mode==LAB else (88 if mode!=REPLAY else 34)
+	outro=0
+	tape_i=0
+	history.clear()
+	held=0
+	trail.clear()
+	events.clear()
+	last_combo=[0,0]
+	combo_until=[0,0]
+
+func human_one(_state)->int:
+	if recording: return 0
+	return player_masks[0]
+
+func opponent(state)->int:
+	if mode==LOCAL: return player_masks[1]
+	if mode==LAB:
+		if recording:
+			tape.append(player_masks[0])
+			if tape.size()>=600: stop_record()
+			return player_masks[0]
+		match dummy:
+			0: return 0
+			1: return B.O
+			2: return B.K if state.frame%48==0 else 0
+			3:
+				var other=state.fighters[1]
+				if other.window: return (B.LEFT if other.dir<0 else B.RIGHT)|B.U
+				return B.J if state.frame%38==0 else 0
+			5:
+				if tape.is_empty(): return 0
+				var value:int=tape[tape_i]
+				tape_i=(tape_i+1)%tape.size()
+				return value
+	return brain.sample(state)
+
+func stop_record()->void:
+	recording=false
+	dummy=5 if not tape.is_empty() else 0
+	tape_i=0
+
+func training_key(key:int)->void:
+	if mode!=LAB: return
+	match key:
+		KEY_F1:
+			recording=false
+			dummy=(dummy+1)%(DUMMIES.size() if not tape.is_empty() else DUMMIES.size()-1)
+			tape_i=0
+		KEY_F2: box_view=not box_view
+		KEY_F3:
+			recording=false
+			begin_round()
+		KEY_F4:
+			if recording: stop_record()
+			else:
+				tape.clear()
+				recording=true
+				paused_lab=false
+		KEY_F5:
+			if tape.size():
+				stop_record()
+				paused_lab=false
+		KEY_F6: paused_lab=not paused_lab
+
+func step(a:int,b:int,by_frame:=false)->void:
+	events.clear()
+	if done or (paused_lab and not by_frame): return
+	serial+=1
+	if intro:
+		intro-=1
+		return
+	if outro:
+		outro-=1
+		if not outro:
+			if 2 in wins or (mode==REPLAY and round_no>=archive.size()): done=true
+			else: begin_round()
+		return
+	player_masks=[a,b]
+	if mode==REPLAY:
+		if sim.frame>=timeline.size():
+			done=true
+			return
+		var pair=timeline[sim.frame]
+		sim.step(pair.x,pair.y)
+	elif mode==LAB:
+		sim.step(human_one(sim),opponent(sim))
+		if a and a!=held:
+			history.push_front(B.describe(a,key_labels))
+			if history.size()>6: history.pop_back()
+		held=a
+	else:
+		session.advance()
+	events.assign(sim.events)
+	for f in sim.fighters:
+		if f.combo>0:
+			last_combo[1-f.seat]=f.combo
+			combo_until[1-f.seat]=serial+38
+	if sim.result>=0:
+		if sim.result<2: wins[sim.result]+=1
+		for i in 2:
+			for k in sim.score[i]:
+				if k=="seen": continue
+				if k in ["best","peak"]: stats[i][k]=maxi(stats[i][k],sim.score[i][k])
+				else: stats[i][k]+=sim.score[i][k]
+		if mode!=REPLAY: archive.append(session.inputs)
+		outro=93
+
+func recap()->Dictionary:
+	return {"ids":ids.duplicate(),"tier":tier,"archive":archive,"mode":mode,"wins":wins.duplicate(),"stats":stats.duplicate(true)}
