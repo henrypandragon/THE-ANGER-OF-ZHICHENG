@@ -1,6 +1,6 @@
 # 0.4.0　五层战场与人物比例
 
-[Windows 试玩版](../builds/格斗测试版.exe) · [实机录像](../builds/五层战场与镜头.mp4) · [固定倍率动作对照](../builds/qa/body_scale.png) · [刀剑乱舞录像拆解](motion-03.md)
+[Windows 试玩版](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/latest) · [实机录像](../builds/五层战场与镜头.mp4) · [固定倍率动作对照](../builds/qa/body_scale.png) · [刀剑乱舞录像拆解](motion-03.md)
 
 ## 走一遍地图
 

@@ -1,6 +1,6 @@
 # 0.4.0　刀剑乱舞与转向
 
-[运行 Windows 版](../builds/格斗测试版.exe) · [正常速度实机](../builds/刀剑乱舞与转向.mp4) · [原片和实机慢放](../builds/处置动作对照.mp4) · [121 张新增动作及 5 张总览](../preview/新增动作差分-0.4.zip)
+[运行 Windows 版](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/latest) · [正常速度实机](../builds/刀剑乱舞与转向.mp4) · [原片和实机慢放](../builds/处置动作对照.mp4) · [121 张新增动作及 5 张总览](../preview/新增动作差分-0.4.zip)
 
 训练模式选瓦伦希娜。按住 A 或 D 看前倾跑，K 冲刺，J 连按四次，U 试水平出剑，三格能量时用 S + I 近身命中。F3 重置。Tab 进入招式表，F8 打开动作分解，选「奔跑」「处置」看握姿，R 镜像，左右方向键逐帧查看。后撤派生改用 L + 后 + J 或 U，见[转向与伤害](facing.md)。
 

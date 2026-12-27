@@ -1,6 +1,6 @@
-# 横版平台格斗 · 测试版 0.4.1
+# The ANGER OF ZHICHENG · 系统设计
 
-「童族」是项目代号，正式游戏名待定。使用 Godot 4.8 标准版和 GDScript，目标为 Windows x64 单文件离线游玩。见[试玩与开发说明](../README.md)。
+「童族」是《The ANGER OF ZHICHENG》的项目代号。使用 Godot 4.8 标准版和 GDScript，目标为 Windows x64 单文件离线游玩。见[试玩与开发说明](../README.md)。
 
 ## 动态镜头
 
