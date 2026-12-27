@@ -1,12 +1,14 @@
-# 横版平台格斗 · 试玩版 0.5.1
+# The ANGER OF ZHICHENG
 
-Windows x64 试玩版发布在仓库的 **Releases** 中。下载 Windows 可执行文件，双击即可离线游玩，无需安装 Godot、Python 或 .NET。窗口初始为 1280 × 720，F11 切换全屏。「童族」仅为项目代号，游戏名待定。
+**[下载 Windows x64 试玩版](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/latest/download/The-ANGER-OF-ZHICHENG.exe)** · [全部版本](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases)
+
+一款横版平台格斗游戏。下载 EXE 后双击即可离线游玩，无需安装 Godot、Python 或 .NET。窗口初始为 1280 × 720，F11 切换全屏。
 
 [版本记录](CHANGELOG.md) · [新版按键](docs/screens/guide051.png) · [招式表示例](docs/screens/tong-moves.png) · [童志诚招式](docs/tong.md) · [语音触发条件](docs/voices.md) · [地图与镜头](docs/skybridge.md)
 
 ![选人界面](docs/screens/tong-pick.png)
 
-开发机的单文件版本位于 `builds/格斗测试版.exe`。录像、历史截图、差分包和原始参考资料不随源码提交，早期设计文档中的相关链接仅在开发机可用。开发机上的 `preview/本地素材索引.md` 保留了原有的预览入口。
+开发机的单文件版本位于 `builds/The-ANGER-OF-ZHICHENG.exe`。录像、历史截图、差分包和原始参考资料不随源码提交，早期设计文档中的相关链接仅在开发机可用。开发机上的 `preview/本地素材索引.md` 保留了原有的预览入口。
 
 ## 第一次游玩
 
@@ -55,7 +57,7 @@ $godot = '.\.tools\godot-4.8\Godot_v4.8-stable_win64_console.exe'
 & $godot --path game --resolution 320x180 --audio-driver Dummy --script res://tests/pose_check.gd --quit-after 1050
 & $godot --path game --resolution 960x540 --audio-driver Dummy --fixed-fps 60 --script res://tests/ground_check.gd --quit-after 1950
 & $godot --headless --path game --export-release Windows
-& '.\builds\格斗测试版.exe' -- --demo
+& '.\builds\The-ANGER-OF-ZHICHENG.exe' -- --demo
 ```
 
 最后一条直接播放演示，开局使用预录指令，后半由两名电脑对战。默认双击仍进入大厅。`preview/动作预览.exe` 是早期动作样片，保留用于回溯。
