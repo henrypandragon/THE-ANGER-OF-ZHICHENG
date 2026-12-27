@@ -47,8 +47,8 @@ func _draw()->void:
 
 func home_screen()->void:
 	box(Rect2(88,89,9,119),RED)
-	label("F I G H T    /    0 7",121,115,22,GOLD,false,true)
-	label("对战大厅",115,205,78)
+	label("The ANGER OF",120,129,38,GOLD)
+	label("ZHICHENG",115,207,70)
 	line(91,250,559,250,Color("947757"))
 	diamond(563,250,6,GOLD)
 	for i in HOME_NAMES.size():
