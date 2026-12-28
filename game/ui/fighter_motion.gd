@@ -3,7 +3,10 @@ extends RefCounted
 # Local presentation clocks, driven by the same 60 Hz steps as replay.
 # A timeline points to real drawings. Position, recoil and ribbon trails are separate.
 const Tong=preload("res://characters/tong.gd")
-const LABELS={"boxing":"拳击","ruler":"戒尺","roar":"战吼","flame":"我放火","pipes":"万管归宗","airbox":"空中追击","idle":"待机","walk":"奔跑","slash":"正手斜斩","reverse":"反撩回斩","cross":"交叉斩","air":"空劈","jump":"起跳与落地","hurt":"受击","fire":"刺剑开火","dance":"刀剑乱舞","execution":"处置"}
+const Fresh=preload("res://characters/fresh_frames.gd")
+const LABELS={"chalk":"教案与投掷","wind":"风王疾步","boxing":"拳击","ruler":"戒尺","roar":"战吼","flame":"我放火","pipes":"万管归宗","airbox":"空中追击","idle":"待机","walk":"奔跑","slash":"正手斜斩","reverse":"反撩回斩","cross":"交叉斩","air":"空中追击","jump":"起跳与落地","hurt":"受击","fire":"刺剑开火","dance":"刀剑乱舞","execution":"处置",
+	"lesson":"戒掌与点名","discipline":"训诫与重压","seal":"试卷封印","acid":"硫酸倾覆",
+	"knight":"骑士剑术","aura":"升风与破阵","excalibur":"Excalibur","awaken":"真名解放","barrage":"圣剑连斩"}
 const CUES=[0,14,26,42,55,72]
 # Body order follows the clean clip. Entries 16+ select the new grip sheets.
 const DANCE_KEYS=[[0,16],[4,17],[7,2],[10,3],[14,18],[20,19],[23,5],
@@ -49,6 +52,7 @@ static func dance_cel(pack:Dictionary,tick:int)->int:
 static func attack(f:Dictionary,pack:Dictionary,completed:bool=false)->int:
 	var m=pack.moves[f.act]
 	if pack.trait=="roar": return Tong.pose(f,m)
+	if pack.trait in ["saber","shengjun"]: return Fresh.attack(f,m,pack.trait=="saber")
 	var age:int=f.age
 	var t:int=age-m.start
 	var key:=action_key(pack,f.act)
@@ -114,7 +118,10 @@ func update(f:Dictionary,pack:Dictionary,sim,seat:int)->void:
 		var d=sim.dance
 		if d.who==seat:
 			if d.get("pipes",false): cel=[75,73,74,75,76,72,74,77][d.index]
+			elif d.get("acid",false): cel=Fresh.acid(d.tick)
 			else: cel=dance_cel(pack,d.tick)
+		elif f.get("seal",0):
+			cel=at(pack,"hurt",1,9)
 		else:
 			cel=at(pack,"hurt",[0,1,2,1,0,2,0,2][d.index],9)
 		previous_hp=f.hp
@@ -133,7 +140,7 @@ func update(f:Dictionary,pack:Dictionary,sim,seat:int)->void:
 		if moving:
 			if not was_moving or last_dir!=f.dir: walk_distance=0
 			else: walk_distance+=absi(f.x-last_x)
-			step_phase=int(walk_distance/24.0)%8
+			step_phase=int(walk_distance/24.0)%(9 if pack.trait in ["shengjun","saber"] else 8)
 		else: step_phase=-1
 		if f.act>=0 or moving or f.stun or f.dash or not f.ground or f.defend: rest=0
 		else: rest+=1
@@ -143,23 +150,31 @@ func update(f:Dictionary,pack:Dictionary,sim,seat:int)->void:
 	was_grounded=f.ground
 	if f.down or f.hp<=0:
 		cel=at(pack,"hurt",3,9)
+	elif f.get("seal",0):
+		cel=at(pack,"hurt",1,9)
 	elif f.stun:
 		cel=at(pack,"hurt",2 if not f.ground else (1 if hurt_age<6 else 0),9)
 	elif f.status=="roar": cel=[60,61,60,61,62,62][clampi((36-f.lock)/6,0,5)]
 	elif f.roar>335 and f.act<0 and not moving and f.ground and not f.dash and not f.defend: cel=63+(360-f.roar)/9
 	elif f.status=="reload": cel=5 if f.lock>14 else 1
-	elif f.defend or (f.window and f.act<0): cel=2
+	elif f.status=="prepare": cel=[21,72,73,74,24][clampi((20-f.lock)/4,0,4)]
+	elif f.defend or (f.window and f.act<0):
+		cel=at(pack,"hurt",7 if f.window else 6,2) if pack.trait in ["shengjun","saber"] else 2
+		if pack.trait=="saber" and not f.window and not f.ground: cel=20
 	elif f.act>=0: cel=attack(f,pack,settle>0)
 	elif f.dash:
-		cel=at(pack,"walk",clampi(int((10-f.dash)*0.8),0,7),6)
+		cel=(25 if f.dash>2 else 26) if pack.trait=="saber" else at(pack,"walk",clampi(int((10-f.dash)*0.8),0,7),6)
 	elif not f.ground:
 		var phase:=1 if f.vy< -23 else (2 if f.vy< -7 else (3 if f.vy<8 else 4))
+		if pack.trait in ["shengjun","saber"] and f.vy>18: phase=5
 		cel=at(pack,"jump",phase,8)
-	elif landed: cel=at(pack,"jump",(6 if landed>2 else 7) if pack.trait=="roar" else 5,5)
+	elif landed: cel=at(pack,"jump",(6 if landed>2 else 7) if pack.trait in ["roar","saber","shengjun"] else 5,5)
 	elif moving: cel=at(pack,"walk",step_phase,6)
 	elif brake: cel=at(pack,"jump",0,5)
 	elif pack.sequences.has("idle"):
-		if pack.trait in ["ammo","roar"]:
+		if pack.trait in ["saber","shengjun"]:
+			cel=at(pack,"idle",0 if rest%200<160 else 1,0)
+		elif pack.trait in ["ammo","roar"]:
 			var tick:=rest%224
 			cel=at(pack,"idle",0 if tick<158 else (1 if tick<168 else (2 if tick<200 else 3)),0)
 		else:

@@ -9,7 +9,9 @@ func run()->void:
 	root.add_child(app)
 	app.goto(App.Screen.PICK)
 	key(KEY_LEFT)
-	expect(app.picks==[2,1],"left wraps to Tong")
+	expect(app.picks==[app.roster.size()-1,1],"left wraps to last fighter")
+	app.pointer("hero2")
+	expect(app.picks==[2,1],"choose Tong")
 	await snap("tong-pick")
 	app.dossier=2
 	app.goto(App.Screen.MOVES)

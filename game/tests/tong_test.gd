@@ -30,7 +30,7 @@ func _initialize()->void:
 	var s=fight(2,0)
 	s.step(B.SPEC,B.J)
 	advance(s,45)
-	check(s.fighters[0].hp<1000 and not s.fighters[0].roar_cd,"interrupt")
+	check(s.fighters[0].hp<1150 and not s.fighters[0].roar_cd,"interrupt")
 	s=fight(2,0,0,1380)
 	var a=s.fighters[0]
 	s.step(B.SPEC,0)
@@ -51,13 +51,13 @@ func _initialize()->void:
 			s=fight(2,0)
 			s.fighters[0].roar=buff
 			var id:=at_hit(s,cmd)
-			var base:int=packs[2].moves[id].damage
-			check(s.score[0].damage==(roundi(base*1.12) if buff and cmd!=FIRE else base),"damage "+str(cmd))
+			var base:float=100*packs[2].moves[id].ratio*100/95
+			check(s.score[0].damage==roundi(base*1.12 if buff and cmd!=FIRE else base),"damage "+str(cmd))
 		s=fight(2,0,0,741)
 		s.fighters[0].roar=buff
 		s.step(FIRE,0)
 		advance(s,62)
-		check(s.score[0].damage==(85 if buff else 0),"fire reach")
+		check(s.score[0].damage==(89 if buff else 0),"fire reach")
 	for side in [-1,1]:
 		s=fight(2,0,310,310+side*410)
 		s.fighters[0].y=621

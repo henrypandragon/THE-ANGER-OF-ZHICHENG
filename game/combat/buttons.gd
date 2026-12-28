@@ -17,11 +17,12 @@ const ATTACK=J|U|I
 # shortcuts have their own press edges, even when J or U is still held.
 const LAUNCH=1<<11
 const ANTI_AIR=1<<12
-const TWO_BAR=1<<13
-const SHORTCUTS=LAUNCH|ANTI_AIR|TWO_BAR
+const HEAVY=1<<13
+const TWO_BAR=HEAVY # Compatibility with saved v0.5.1 bindings.
+const SHORTCUTS=LAUNCH|ANTI_AIR|HEAVY
 const DEFAULTS=[KEY_A,KEY_D,KEY_Q,KEY_S,KEY_J,KEY_W,KEY_K,KEY_U,KEY_I,KEY_L,KEY_SPACE,KEY_E,KEY_R]
-const P1_BITS=[LEFT,RIGHT,LAUNCH,DOWN,J,K,L,U,I,O,SPEC,ANTI_AIR,TWO_BAR]
-const NAMES=["左","右","挑空","下","攻击","跳跃","冲刺","技能","必杀","防御 / 防反","专属","对空技能","两格必杀"]
+const P1_BITS=[LEFT,RIGHT,LAUNCH,DOWN,J,K,L,U,I,O,SPEC,ANTI_AIR,HEAVY]
+const NAMES=["左","右","挑空","下","攻击","跳跃","冲刺","常规技能","特殊技","防御 / 防反","专属","对空技能","重击派生"]
 const PAD=[JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_X,JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_Y,JOY_BUTTON_RIGHT_SHOULDER,JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_STICK]
 const TEXT=["←","→","↑","↓","J","W","K","U","I","L","SP","Q","E","R"]
 

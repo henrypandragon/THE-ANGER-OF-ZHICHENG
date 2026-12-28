@@ -40,9 +40,9 @@ func run()->void:
 	await snap("guide051")
 	expect(app.translate_keys("上 J → K → 上 U → 上 I → O")=="Q → W → E → R → L","combo instructions")
 	expect(app.translate_keys("O + 后 J")=="L + 后 J","guard label")
-	for id in 3:
+	for id in app.roster.size():
 		app.picks=[id,0]
-		for entry in [[KEY_Q,4],[KEY_E,14],[KEY_R,20]]:
+		for entry in [[KEY_Q,4],[KEY_E,14],[KEY_R,-1]]:
 			app.new_match()
 			key(entry[0])
 			app.run_tick()

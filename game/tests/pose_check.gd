@@ -2,8 +2,8 @@ extends SceneTree
 const Actors=preload("res://data/actors.gd")
 const Registry=preload("res://characters/registry.gd")
 const DEST="res://../preview/motion-03/"
-const ROOT=Vector2(764,752)
-const SIDE=Vector2i(1528,940)
+const ROOT=Vector2(764,910)
+const SIDE=Vector2i(1528,1320)
 
 class Pose:
 	extends Node2D
@@ -40,8 +40,10 @@ func run():
 		art.pack=pack
 		art.numbers=[]
 		art.tags=[]
-		var dir:=ProjectSettings.globalize_path(("res://../preview/motion-05/" if pack.has("atlas") else DEST)+pack.id+"/")
-		var skip:=0 if pack.has("atlas") else 18
+		var ink:bool=pack.trait in ["saber","shengjun"]
+		var path_root:String="res://../preview/motion-06/" if ink else ("res://../preview/motion-05/" if pack.has("atlas") else DEST)
+		var dir:=ProjectSettings.globalize_path(path_root+pack.id+"/")
+		var skip:=0 if pack.has("atlas") or ink else 18
 		if not skip:
 			for j in 18:
 				art.numbers.append(j)

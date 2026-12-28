@@ -1,5 +1,10 @@
 extends RefCounted
 const PROFILE={
+	"stats":{"hp":1000,"atk":105,"def":100,"power":100},
+	"passive":{"name":"预知眼","desc":"防反窗口延长至 12 帧。成功时回复一发弹药，并可接枪剑防反。"},
+	"special":{"name":"处决令","desc":"大步突进，以双刀重击敌人。即使空膛也可以释放。"},
+	"ultimate":{"name":"刀剑乱舞","desc":"起手命中后锁定目标，以六段枪剑交错斩击完成处决。起手可格挡或防反。"},
+	"fuse_ratio":0.58,
 	"voice":preload("res://characters/val_voice.gd"),
 	# Match hat crown, brim and shoulder span. Do not stretch lunges to standing height.
 	"body_fit":{

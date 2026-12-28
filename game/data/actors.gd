@@ -5,9 +5,11 @@ extends RefCounted
 const SHEETS = ["body", "extra", "melee"]
 const ORIGINS = ["origin", "pivot", "melee_roots"]
 const FALLBACK = [1, 10, 11, 3, 8, 4]
+const Ink = preload("res://characters/ink_atlas.gd")
 # One conversion from calibrated artwork into stage units. Cinematic pushes
 # belong to DuelCamera and apply equally to bodies, weapons and platforms.
 const FIGHT_SCALE := 0.51
+const SaberBlade=preload("res://ui/saber_blade.gd")
 static var textures := {}
 
 static func _texture(source: Texture2D, alpha_floor: int) -> Texture2D:
@@ -30,7 +32,23 @@ static func _texture(source: Texture2D, alpha_floor: int) -> Texture2D:
 		textures[cache_key] = ImageTexture.create_from_image(image)
 	return textures[cache_key]
 
-static func draw_actor(surface: CanvasItem, pack: Dictionary, cel: int, at: Vector2, zoom: float, facing: int = 1, tint: Color = Color.WHITE) -> void:
+static func draw_actor(surface: CanvasItem, pack: Dictionary, cel: int, at: Vector2, zoom: float, facing: int = 1, tint: Color = Color.WHITE, transformed: bool = false) -> void:
+	if pack.get("trait","") in ["saber","shengjun"]:
+		# The baked atlas has identical grip and sole anchors in both forms.
+		# Each ghost passes its recorded form, never the live fighter's.
+		var frames:Array=Ink.TABLE[0 if pack.trait=="shengjun" else (2 if transformed else 1)]
+		var art:Array=frames[cel if cel>=0 and cel<frames.size() else 0]
+		var z:float=art[3]*zoom
+		var src:Rect2=art[1]
+		var offset:Vector2=art[2]
+		var rect:=Rect2(at-offset*Vector2(z*facing,z),src.size*z)
+		if facing<0:
+			rect.position.x-=rect.size.x
+			rect.size.x=-rect.size.x
+		surface.draw_texture_rect_region(art[0],rect,src,tint,false,true)
+		if pack.trait=="saber":
+			SaberBlade.render(surface,art,cel,at,zoom,facing,tint,transformed)
+		return
 	if cel>=18 or pack.has("atlas"):
 		var base_zoom:=zoom
 		if cel>=18: zoom*=pack.body_ratios[cel-18]

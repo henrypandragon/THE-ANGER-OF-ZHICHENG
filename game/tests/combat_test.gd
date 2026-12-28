@@ -186,12 +186,12 @@ func frame_checks()->void:
 				check(p.freeze==9 and target.window==26,"parry reward and 9 frame stop")
 				if defender==1: check(target.ammo==4,"foresight restores one round")
 			else:
-				check(target.hp==1000 and target.guard<100,"hold blocks after parry")
+				check(target.hp==packs[defender].stats.hp and target.guard<100,"hold blocks after parry")
 	var block=fight()
 	block.step(B.J|B.U,B.O)
 	advance(block,packs[0].moves[12].start,0,B.O)
 	check(block.fighters[1].stun==42 and block.fighters[1].hp<1000,"break guard after window")
-	var trade=fight()
+	var trade=fight(1,1)
 	trade.step(B.J,B.J)
 	advance(trade,packs[0].moves[0].start)
 	check(trade.fighters[1].hp==trade.fighters[0].hp and trade.fighters[0].hp<1000,"same frame trade")
@@ -209,8 +209,10 @@ func frame_checks()->void:
 	for count in 3:
 		var s=fight()
 		s.fighters[0].power=300
-		s.step([B.I,B.UP|B.I,B.DOWN|B.I][count],0)
-		check(s.fighters[0].power==(2-count)*100 and s.fighters[0].act==19+count,"super meter cost")
+		if count==1: at_hit(s,B.J)
+		s.step([B.I,B.HEAVY,B.DOWN|B.I][count],0)
+		advance(s,3)
+		check(s.fighters[0].power==[200,300,0][count] and s.fighters[0].act==19+count,"super meter cost")
 	var dash=fight()
 	at_hit(dash,B.J)
 	dash.step(B.L,0)
@@ -385,7 +387,8 @@ func dance_checks()->void:
 	var finish:=B.DOWN|B.I
 	var start:int=packs[1].moves[21].start
 	var cues:=[0,14,26,42,55,72]
-	for hp in [1000,325,89,1]:
+	var lethal:=roundi(105*3.25*100/95)
+	for hp in [950,lethal,89,1]:
 		var s=fight(1,0)
 		var a=s.fighters[0]
 		var d=s.fighters[1]
@@ -397,7 +400,7 @@ func dance_checks()->void:
 		s.step(0,0)
 		var clock:int=s.left
 		var frozen:Array=[a.x,a.y,d.x,d.y,d.vx,d.vy,a.age,d.stun,a.power,d.power,a.held,d.held,a.ttl,d.ttl,s.freeze]
-		var total:=mini(325,hp)
+		var total:=mini(lethal,hp)
 		var amounts:=[]
 		var payout:=0
 		var branch:Dictionary
@@ -428,7 +431,7 @@ func dance_checks()->void:
 		check(amounts.size()==6 and payout==total and s.score[0].casts==1 and s.score[0].hits==1 and s.score[0].peak==total,"single accuracy credit and no overkill")
 		s.step(0,0)
 		check(s.dance.is_empty() and s.freeze==15 and s.left==clock,"original hitstop resumes after tick 85")
-		if hp<=325:
+		if hp<=lethal:
 			check(s.result==0,"deferred KO")
 		else:
 			advance(s,16)
@@ -440,17 +443,17 @@ func dance_checks()->void:
 	reduced.fighters[0].power=300
 	at_hit(reduced,B.J)
 	at_hit(reduced,finish)
-	check(reduced.score[0].damage==32+325*92/100 and reduced.score[0].hits==2,"scale once before split")
+	check(reduced.score[0].damage==35+roundi(105*3.25*92/95) and reduced.score[0].hits==2,"scale once before split")
 	var whiff=fight(1,0,150,1750)
 	whiff.fighters[0].power=300
 	whiff.step(finish,0)
 	advance(whiff,42)
-	check(whiff.dance.is_empty() and whiff.score[0].hits==0 and whiff.fighters[1].hp==1000,"out of range")
+	check(whiff.dance.is_empty() and whiff.score[0].hits==0 and whiff.fighters[1].hp==950,"out of range")
 	var guarded=fight(1,0)
 	guarded.fighters[0].power=300
 	guarded.step(finish,B.O)
 	advance(guarded,start,0,B.O)
-	check(guarded.dance.is_empty() and guarded.fighters[1].hp==1000 and guarded.fighters[1].guard<100,"block prevents dance")
+	check(guarded.dance.is_empty() and guarded.fighters[1].hp==950 and guarded.fighters[1].guard<100,"block prevents dance")
 	var counter=fight(1,0)
 	counter.fighters[0].power=300
 	counter.step(finish,0)
@@ -476,12 +479,12 @@ func dance_checks()->void:
 func roster_checks()->void:
 	var fixture:Dictionary=Registry.PACKS[0].duplicate(true)
 	fixture.id="third_test"
-	fixture.overrides={0:{"damage":42}}
+	fixture.overrides={0:{"ratio":0.42}}
 	var trio:=Registry.build(Registry.PACKS+[fixture])
 	var demo=Sim.new(trio,trio.size()-1,1)
 	demo.fighters[0].x=1150
 	at_hit(demo,B.J)
-	check(trio.size()==Registry.PACKS.size()+1 and demo.score[0].damage==42 and trio[0].moves[0].damage!=42,"third pack override independent")
+	check(trio.size()==Registry.PACKS.size()+1 and demo.score[0].damage==45 and trio[0].moves[0].ratio!=0.42,"third pack override independent")
 	var ammo=fight(1,0)
 	at_hit(ammo,B.U)
 	check(ammo.fighters[0].ammo==5,"spend round")
@@ -497,7 +500,7 @@ func roster_checks()->void:
 	at_hit(fire,B.DOWN|B.U)
 	var hp:int=fire.fighters[1].hp
 	advance(fire,54)
-	check(fire.fighters[1].hp==hp-58 and fire.fighters[1].fuse==0,"fuse explodes exactly once")
+	check(fire.fighters[1].hp==hp-64 and fire.fighters[1].fuse==0,"fuse explodes exactly once")
 	var warp=fight(0,1,Sim.MAX_X-175,Sim.MAX_X)
 	at_hit(warp,B.U)
 	warp.step(B.SPEC,0)
@@ -515,6 +518,8 @@ func roster_checks()->void:
 			if id in [1,2,3,9,10]:
 				for prev in (id-8 if id>=9 else id):
 					at_hit(test,B.J)
+			if id==20: at_hit(test,B.J)
+			if id==21 and seat==4: test.fighters[0].form_ticks=1500
 			if id==22:
 				test.fighters[0].window=12
 			var masks=[B.J,B.J,B.J,B.J,B.UP|B.J,B.DOWN|B.J,B.RIGHT|B.J,B.O|B.LEFT|B.J,B.J,B.J,B.J,B.DOWN|B.J,
@@ -609,7 +614,7 @@ func scoring_checks()->void:
 	for i in 8:
 		train.step(B.U,0)
 		advance(train,65)
-	check(train.result==-1 and train.left==Sim.CLOCK and train.fighters[1].hp==1000 and train.fighters[0].ammo==6 and train.fighters[0].power==300,"infinite practice")
+	check(train.result==-1 and train.left==Sim.CLOCK and train.fighters[1].hp==950 and train.fighters[0].ammo==6 and train.fighters[0].power==300,"infinite practice")
 	check(train.score[0].chain<train.score[0].hits*85,"repeated hits yield diminishing points")
 	var limit=fight()
 	var target=limit.fighters[1]
@@ -703,7 +708,7 @@ func continuous_soak()->void:
 			last_damage=sum
 		for f in sim.fighters:
 			max_combo=maxi(max_combo,f.combo)
-			if f.x<Sim.MIN_X or f.x>Sim.MAX_X or f.y<Sim.Stage.CEILING or f.y>Sim.FLOOR or f.hp<0 or f.hp>1000 or f.guard<0 or f.guard>100 or f.power!=300 or f.ammo!=packs[f.id].ammo:
+			if f.x<Sim.MIN_X or f.x>Sim.MAX_X or f.y<Sim.Stage.CEILING or f.y>Sim.FLOOR or f.hp<0 or f.hp>packs[f.id].stats.hp or f.guard<0 or f.guard>100 or f.power!=300 or f.ammo!=packs[f.id].ammo:
 				check(false,"out of range state at tick "+str(tick))
 				return
 	check(max_combo<=Sim.MAX_STRING,"anti-infinite cap")

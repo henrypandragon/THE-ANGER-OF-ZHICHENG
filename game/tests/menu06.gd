@@ -1,0 +1,106 @@
+extends "res://tests/ui_run.gd"
+
+func show_page(file:String)->void:
+	await process_frame
+	await process_frame
+	app.folio.transition=1.0
+	await snap(file)
+
+func release(x:float,y:float)->void:
+	var e:=InputEventMouseButton.new()
+	e.button_index=MOUSE_BUTTON_LEFT
+	e.position=Vector2(x,y)
+	e.pressed=false
+	app._input(e)
+
+func run()->void:
+	display=DisplayServer.get_name()!="headless"
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	app=Scene.instantiate()
+	app.test_mode=true
+	app.silent=true
+	app.data=App.Profile.new(out_dir+"menu06.cfg")
+	root.add_child(app)
+	app.pointer("row3")
+	expect(app.screen==App.Screen.ARCHIVE,"enter archive")
+	for i in 5:
+		app.pointer("hero%d"%i)
+		await show_page("dossier-%d"%i)
+		expect(app.folio.current!=null and app.folio.art_id==i,"loaded dossier %d"%i)
+		expect(app.folio._lines.size()>0,"wrapped skill text")
+		expect(app.hit_areas.has("skill1"),"skill hit target")
+	key(KEY_H)
+	await show_page("artwork-only")
+	expect(app.folio.artwork_only and not app.folio.visible,"unobstructed full artwork")
+	key(KEY_ESCAPE)
+	await process_frame
+	expect(app.screen==App.Screen.ARCHIVE and not app.folio.artwork_only,"return to same dossier")
+	key(KEY_F)
+	await show_page("dossier-5")
+	expect(app.folio.art_id==5 and app.folio.expanded==2,"royal profile")
+	expect(app.folio._details[2].name==app.roster[4].awakened.name,"royal ultimate")
+	key(KEY_TAB)
+	await snap("moves06")
+	key(KEY_F8)
+	app.choose_group("barrage")
+	app.gallery_frame=3
+	await snap("gallery06")
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+	await show_page("dossier-return")
+	expect(app.screen==App.Screen.ARCHIVE and app.preview_form,"form on return")
+	click(660,620)
+	release(1000,610)
+	await show_page("dossier-swipe")
+	expect(app.dossier==3 and not app.preview_form,"swipe and reset form")
+	click(1420,228)
+	release(1420,228)
+	await snap("shengjun-passive")
+	expect(app.folio.expanded==0,"expand passive")
+	key(KEY_1)
+	expect(app.folio.expanded==-1,"fold passive")
+	key(KEY_ENTER)
+	expect(app.folio.expanded==0,"unfold passive")
+	click(1500,670)
+	release(1500,485)
+	expect(app.folio.expanded==1 and app.dossier==3,"swipe skills without changing actor")
+	key(KEY_DOWN)
+	expect(app.folio.expanded==2,"cycle keyboard skills")
+	key(KEY_RIGHT)
+	key(KEY_RIGHT)
+	expect(app.dossier==0,"archive wraps")
+	key(KEY_ESCAPE)
+	app.pointer("row1")
+	app.pointer("hero3")
+	app.pointer("seat1")
+	app.pointer("hero4")
+	await show_page("pick06")
+	expect(app.picks==[3,4],"two independent choices")
+	expect(not app.hit_areas.has("form") and not app.hit_areas.has("hero5"),"no form button or duplicate Saber in picker")
+	key(KEY_F)
+	expect(not app.preview_form and app.folio.art_id==4,"F disabled in picker")
+	app.pointer("form")
+	expect(not app.preview_form,"picker cannot toggle form via pointer")
+	app.pointer("hero5")
+	expect(app.picks==[3,4],"artwork id cannot be submitted as a fighter")
+	key(KEY_TAB)
+	key(KEY_F)
+	key(KEY_ESCAPE)
+	await show_page("pick06-return")
+	expect(not app.preview_form and app.folio.art_id==4,"returning from move list resets form")
+	app.pointer("start")
+	expect(not app.preview_form and app.duel.sim.fighters[1].form_ticks==0,"preview does not affect battle")
+	for n in [-1,100,200,300]:
+		key(KEY_F8)
+		expect(app.duel.sim.training_power==n,"F8 training power")
+		key(KEY_F3)
+		expect(app.duel.sim.training_power==n,"power survives training reset")
+	app.mode=M.LOCAL
+	app.goto(App.Screen.PICK,1)
+	await show_page("pick06-local")
+	key(KEY_DOWN)
+	expect(app.cursor==3,"no CPU difficulty for local players")
+	app.goto(App.Screen.RECORDS)
+	await snap("records06")
+	print("MENU 06 failures ",failures)
+	quit(int(failures>0))

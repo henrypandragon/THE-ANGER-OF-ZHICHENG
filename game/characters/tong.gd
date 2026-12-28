@@ -1,6 +1,12 @@
 extends RefCounted
 const Frames=preload("res://characters/tong_frames.gd")
 const PROFILE={
+	"stats":{"hp":1150,"atk":100,"def":110,"power":100},
+	"passive":{"name":"拳尺相接","desc":"拳击命中后紧接戒尺攻击，该击伤害 ×1.15。每段连击限一次，与战吼乘算。"},
+	"special":{"name":"铁拳制裁","desc":"近距离挥出铁拳，将敌人击飞。可接在冲撞之后，享受战吼强化。"},
+	"ultimate":{"name":"万管归宗","desc":"召唤水管列阵。首管命中后锁定敌人，群管交错穿袭，最后齐射。"},
+	"fist_moves":[0,1,4,6,8,9,11,12,19,22],
+	"ruler_moves":[2,3,5,7,10,13,14,17,18,20,23],
 	"voice":preload("res://characters/tong_voice.gd"),
 	"id":"tong_zhicheng","title":"童志诚","tag":"拳尺  /  战吼","hint":"地面空格战吼强化六秒，下 U 放火","accent":Color("ffb34d"),
 	"portrait":preload("res://art/motions/tong/portrait.png"),"atlas":Frames.BASE,"clips":Frames.CLIPS,
@@ -11,8 +17,8 @@ const PROFILE={
 	"overrides":{
 		0:{"start":5,"reach":143},1:{"reach":160},2:{"reach":231},3:{"reach":260},
 		5:{"reach":246},7:{"reach":287},10:{"reach":257},
-		13:{"kind":"cut","start":10,"reach":305,"damage":68,"step":4},
-		14:{"reach":246},15:{"kind":"flame","start":18,"active":23,"end":12,"step":0,"push":4,"lift":0,"reach":600,"damage":85},
+		13:{"kind":"cut","start":10,"reach":305,"ratio":0.68,"step":4},
+		14:{"reach":246},15:{"kind":"flame","start":18,"active":23,"end":12,"step":0,"push":4,"lift":0,"reach":600,"ratio":0.85},
 		16:{"kind":"thrust","step":20,"start":11,"push":6,"lift":0,"reach":187},
 		17:{"reach":320},18:{"reach":415},19:{"reach":275},
 		21:{"kind":"pipes","start":22,"active":12,"step":0,"reach":720,"end":31},

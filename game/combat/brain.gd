@@ -47,11 +47,18 @@ func sample(sim)->int:
 	var f=sim.fighters[seat]
 	var foe=sim.fighters[1-seat]
 	# Perception stores only past visible state. No held buttons or command buffers.
-	memory.append([foe.x,foe.y,foe.act,foe.defend,foe.repeat,foe.stun,foe.hp,foe.vy])
+	var threat:=""
+	for shot in sim.projectiles:
+		if shot.who!=seat and (f.x-shot.x)*shot.dir>0 and absi(f.y-110-shot.y)<142:
+			threat=shot.kind
+			break
+	if foe.act==21 and foe.barrage: threat="barrage"
+	memory.append([foe.x,foe.y,foe.act,foe.defend,foe.repeat,foe.stun,foe.hp,foe.vy,
+		foe.seal,foe.immune_seal,threat,foe.form_ticks])
 	if memory.size()>37: memory.pop_front()
 	if memory.size()<=delay: return 0
 	var view=memory[memory.size()-delay-1]
-	if sim.freeze>0: return mask
+	if sim.freeze>0 or not sim.dance.is_empty(): return mask
 	if hold>0:
 		hold-=1
 		return mask
@@ -77,6 +84,7 @@ func choose(f:Dictionary,v:Array,p:Dictionary)->int:
 	if f.ground or f.stun or f.down: climbing=false
 	if f.down: return B.K|back if level else 0
 	if f.stun:
+		if f.seal and level and f.power>=100 and f.seal<=150-delay and roll(100)<level*20: return B.O|B.L
 		if level and f.power>=100 and f.combo>=(4 if level==1 else 3) and roll(100)<level*24: return B.O|B.L
 		if level and f.stun<=5 and dist<320 and roll(100)<level*32:
 			hold=11
@@ -102,29 +110,50 @@ func choose(f:Dictionary,v:Array,p:Dictionary)->int:
 		return toward
 	if f.window: return toward|B.U
 	if f.act>=0:
-		if not f.connected or f.blocked: return 0
+		if not f.connected or f.blocked or f.act in [19,20,21]: return 0
 		if level==0: return B.J if f.act==0 and roll(2)==0 else 0
 		hold=2
 		var reserve:=100 if level==2 and v[6]>195 and f.hp>130 else 0
 		var budget:int=f.power-reserve
-		if p.trait=="roar" and f.power==300: budget=300
+		if f.power==300 and p.trait in ["roar","saber","shengjun"]: budget=300
+		if f.mark and f.act==13: return B.SPEC
+		if p.trait=="roar" and f.act==1: return B.J
+		if p.trait=="shengjun" and (v[8] or v[9]) and budget<300: budget=0
+		if f.act in [2,14,16,22] and budget<100: return B.UP|B.I
 		if budget>=100 and (f.act in [2,16,22,14] or (level==2 and f.act==1)):
-			return B.I|(B.DOWN if budget>=300 else (B.UP if budget>=200 else 0))
+			return B.I|(B.DOWN if budget>=300 else 0)
 		if p.trait=="roar" and f.act==6: return B.DOWN|B.U
 		if p.trait=="roar" and f.act==15 and dist<300: return B.U
 		if f.act==4: return B.K
-		if f.mark and f.act==13: return B.SPEC
 		if f.act==2 and level==2 and (not p.ammo or f.ammo>0): return B.U|toward
 		if f.act==1 and level==2 and f.ground and roll(100)<50: return B.UP|B.J
 		if f.act==9: return B.DOWN|B.J
 		return B.J
 	delay=roll_delay()
 	var r:=roll(100)
+	if level and v[10] and r<level*39:
+		hold=6
+		if v[10]=="barrage": return B.K|toward if f.ground or f.air else B.L|toward
+		return B.O if r<45 else B.K|toward
 	if v[2]>=0 and dist<355 and r<[13,48,78][level] and v[2]!=12:
 		hold=[9,13,11][level]
 		return B.O
 	if level==2 and v[2]==12 and dist<320 and f.delay==0:
 		return B.L|back
+	if p.trait=="shengjun" and absi(above)<114 and not f.lock:
+		if f.power==300 and dist<=895 and (v[8] or r<45): return B.DOWN|B.I
+		if v[8]:
+			if dist>248: return toward|(B.L if not f.delay and dist>380 else 0)
+			return B.J
+		if f.power>=100 and not v[9] and dist<775 and r<[32,57,79][level]: return B.I
+		if dist>418:
+			if f.ground and not f.prepared and not f.spec_cd and dist>610 and r<58: return B.SPEC
+			if dist<=(1040 if f.prepared else 740) and r<63: return B.U
+	if p.trait=="saber" and absi(above)<127:
+		if f.power==300 and (f.form_ticks or dist>370) and r<[25,47,84][level]: return B.DOWN|B.I
+		if f.power>=100 and dist>505 and dist<1490 and r<[22,39,64][level]: return B.I
+		if dist>472 and not f.spec_cd and r<71: return B.SPEC
+		if dist>295 and dist<464 and r<59: return B.U
 	if p.trait=="roar" and f.ground and not f.lock:
 		if dist>540 and not f.roar_cd and r<[25,49,72][level]: return B.SPEC
 		if above==0 and dist>265 and dist<=Sim.Stage.fire_limit(f.x,f.y,f.dir,780 if f.roar else 600) and r<[24,48,69][level]:

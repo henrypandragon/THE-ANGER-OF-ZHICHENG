@@ -17,6 +17,11 @@ const DANCE_CUES=[0,14,26,42,55,72]
 const DANCE_FRAMES=86
 const PIPE_CUES=[0,19,35,50,67,83,101,126]
 const PIPE_FRAMES=150
+const ACID_CUES=[0,28,49,68,87,104,126]
+const ACID_FRAMES=138
+const WAVES=6
+const WAVE_GAP=8
+const PROJECTILE_SPEED={"seal":39,"chalk":46,"acid":44,"excalibur":65,"barrage":61}
 const GRADES=["D","C","B","A","S","SS","SSS"]
 const THRESHOLDS=[4000,6000,7000,8000,9000,9500]
 var roster:Array
@@ -27,6 +32,8 @@ var left:=CLOCK
 var freeze:=0
 var result:=-1
 var training:=false
+var training_power:=300
+var projectiles:Array=[]
 var score: Array=[]
 var last_hit:=0
 var best_string:=0
@@ -51,18 +58,27 @@ func spawn(id:int,seat:int)->Dictionary:
 	var p=roster[id]
 	return {"id":id,"seat":seat,"x":610+seat*700,"y":FLOOR,"dir":1-2*seat,"vx":0,"vy":0,
 		"enemy_side":1-2*seat,
-		"ground":true,"air":1,"dash":0,"airdash":true,"drop":0,"hp":1000,"guard":100,"spent":0,
-		"power":300 if training else 100,"ammo":p.ammo,"mark":0,"fuse":0,"parry":0,"window":0,
+		"ground":true,"air":1,"dash":0,"airdash":true,"drop":0,"hp":p.stats.hp,"guard":100,"spent":0,
+		"power":training_power if training and training_power>=0 else p.stats.power,"ammo":p.ammo,"mark":0,"fuse":0,"parry":0,"window":0,
 		"act":-1,"age":0,"connected":false,"blocked":false,"defend":false,"stun":0,"invul":0,
 		"lock":0,"status":"","held":0,"buffer":0,"ttl":0,"last_j":-99,"last_u":-99,"last_l":-99,"last_o":-99,
 		"combo":0,"combo_dmg":0,"bounces":0,"lifts":0,"floor_hit":false,"down":0,"used":false,
 		"delay":0,"cancel":false,"intent":0,"walk":0,"glow":0,"last_move":-1,"repeat":0,
+		"form_ticks":0,"barrage":false,"wave_cast":-1,"wave_total":0,"wave_count":0,"pre_power":0,"seal":0,"immune_seal":0,"poison":0,"stacks":0,"toxin_due":0,
+		"trail":0,"boost":0,"spec_cd":0,"prepared":false,"heavy_used":false,"link_used":false,"received":-1,
 		"roar":0,"roar_cd":0,"wave":0,"confirm":0,"float_ticks":0,"guard_cd":0,"follow":0}
+
+func set_training_power(value:int)->void:
+	assert(value in [-1,100,200,300])
+	training_power=value
+	if training:
+		for f in fighters:
+			f.power=roster[f.id].stats.power if value<0 else value
 
 func snapshot()->Dictionary:
 	return {"fighters":fighters.duplicate(true),"left":left,"freeze":freeze,"frame":frame,"result":result,
 		"score":score.duplicate(true),"last_hit":last_hit,"best_string":best_string,"training":training,
-		"dance":dance.duplicate(true)}
+		"training_power":training_power,"projectiles":projectiles.duplicate(true),"dance":dance.duplicate(true)}
 
 func restore(s:Dictionary)->void:
 	for k in s:
@@ -77,7 +93,7 @@ func ingest(f:Dictionary,mask:int)->void:
 	f.held=mask
 	if edge&B.SHORTCUTS:
 		# An explicit shortcut never becomes a J+U guard break or a down move.
-		var action:=B.I if edge&B.TWO_BAR else (B.U if edge&B.ANTI_AIR else B.J)
+		var action:=B.I if edge&B.HEAVY else (B.U if edge&B.ANTI_AIR else B.J)
 		f.buffer=B.UP|action|(mask&(B.LEFT|B.RIGHT))
 		f.ttl=BUFFER_FRAMES
 		f.last_j=-99
@@ -120,6 +136,8 @@ func step(one:int,two:int)->void:
 		freeze-=1
 		return
 	if not training: left-=1
+	for f in fighters:
+		tick_status(f)
 	# Respect the last voluntary facing, including after releasing the stick.
 	for f in fighters:
 		face_crossing(f,fighters[1-f.seat])
@@ -144,6 +162,7 @@ func step(one:int,two:int)->void:
 	elif hits[0] or hits[1]:
 		var i:=int(hits[1])
 		strike(fighters[i],fighters[1-i],fighters[i].act)
+	tick_projectiles()
 	if dance.is_empty(): settle()
 
 func settle()->void:
@@ -153,20 +172,31 @@ func settle()->void:
 		if f.fuse==1:
 			var owner=fighters[1-f.seat]
 			if not f.invul:
-				damage(owner,f,58)
-				event("detonate",f,58,"引爆")
+				var amount:=damage(owner,f,roundi(scaled(owner,f,roster[owner.id].get("fuse_ratio",0.58))))
+				event("detonate",f,amount,"引爆")
 				f.glow=8
 				freeze=maxi(freeze,5)
 	for f in fighters:
 		if training:
-			f.power=300
-			f.ammo=roster[f.id].ammo
-			if not f.stun: f.hp=1000
+			if training_power>=0:
+				f.power=training_power
+				f.ammo=roster[f.id].ammo
+			if not f.stun and (not f.poison or f.hp<=0): f.hp=roster[f.id].stats.hp
 		elif f.hp<=0 or left<=0:
-			var diff:int=fighters[0].hp-fighters[1].hp
+			var diff:int=fighters[0].hp*roster[fighters[1].id].stats.hp-fighters[1].hp*roster[fighters[0].id].stats.hp
 			result=2 if diff==0 else int(diff<0)
 
+func unseal(f:Dictionary)->void:
+	if not f.seal: return
+	f.seal=0
+	f.immune_seal=300
+	event("unseal",f)
+
 func clear_combo(f:Dictionary)->void:
+	unseal(f)
+	f.heavy_used=false
+	f.link_used=false
+	f.received=-1
 	f.combo=0
 	f.combo_dmg=0
 	f.lifts=0
@@ -209,6 +239,7 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 				event("tech",f,0,"受身")
 		else:
 			f.stun-=1
+			if f.seal and f.stun: f.seal=f.stun
 		if not f.stun and not f.down:
 			clear_combo(f)
 		return
@@ -220,6 +251,10 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 				f.roar=360
 				f.roar_cd=900
 				event("roar",f,0,"战吼")
+			if f.status=="prepare":
+				f.prepared=true
+				f.spec_cd=600
+				event("prepared",f,0,"粉笔强化")
 			if f.status=="reload": f.ammo=p.ammo
 			if f.status=="escape": f.used=false
 			f.status=""
@@ -233,11 +268,24 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 		var old=p.moves[f.act]
 		f.age+=1
 		if f.age==old.start:
-			if old.kind=="flame":
+			if old.kind in PROJECTILE_SPEED:
+				launch(f,old)
+			elif old.kind=="release":
+				if not f.barrage:
+					f.form_ticks=1500
+					score[f.seat].resource+=150
+					event("transform",f,1500,"真名解放")
+			elif old.kind=="flame":
 				f.wave=Stage.fire_limit(f.x,f.y,f.dir,780 if f.roar else 600)
 				event("ignite",f)
 			event("swing",f,f.act)
-		if f.age>=old.start+old.active+old.end:
+		var extra:=0
+		if old.kind=="release" and f.barrage:
+			extra=(WAVES-1)*WAVE_GAP
+			var age:int=f.age-old.start
+			if age>=0 and age<=extra and age%WAVE_GAP==0:
+				launch(f,old,age/WAVE_GAP)
+		if f.age>=old.start+old.active+old.end+extra:
 			f.act=-1
 		elif key&(B.J|B.U)==(B.J|B.U) and f.age<=CHORD_GRACE and not f.connected and f.act in [0,4,5,6,7,13,14,15,16,17,23]:
 			f.ammo=mini(f.ammo+old.rounds,p.ammo)
@@ -297,6 +345,7 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 			f.vy=0
 			f.invul=9
 			f.mark=0
+			f.trail=90
 			f.act=-1
 			f.cancel=false
 			score[f.seat].resource+=50
@@ -309,6 +358,24 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 				f.act=-1
 				event("beat",f,0,"捶胸")
 			else: event("hint",f,0,"战吼冷却中" if f.roar_cd else "落地后战吼")
+		elif p.trait=="shengjun":
+			if f.prepared: event("hint",f,0,"粉笔已强化")
+			elif f.spec_cd: event("hint",f,0,"教案冷却中")
+			elif not f.ground: event("hint",f,0,"落地后整理教案")
+			else:
+				f.lock=20
+				f.status="prepare"
+				f.vx=0
+				event("prepare",f,0,"整理教案")
+		elif p.trait=="saber":
+			if f.spec_cd: event("hint",f,0,"疾步冷却中")
+			else:
+				f.dash=8
+				f.invul=5
+				f.spec_cd=300
+				f.vx=f.dir*41
+				f.vy=0
+				event("wind",f,0,"风王疾步")
 		elif p.trait=="ammo":
 			f.lock=32
 			f.status="reload"
@@ -324,6 +391,10 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 		var retreat:bool=f.ground and key&B.O and key&(B.J|B.U) and target_dir==-f.dir
 		if f.act<0 and target_dir and not retreat: f.dir=target_dir
 		var id:=command(f,key)
+		if id==20 and (f.act<0 or not f.connected or f.blocked or not enemy.combo or enemy.heavy_used):
+			event("hint",f,0,"普攻或常规技能命中后派生")
+			f.ttl=0
+			return
 		if p.moves[id].cost>f.power:
 			event("hint",f,0,"能量不足")
 			f.ttl=0
@@ -394,6 +465,11 @@ func start_move(f:Dictionary,id:int)->void:
 	f.connected=false
 	f.blocked=false
 	f.confirm=0
+	f.pre_power=f.power
+	f.barrage=id==21 and f.form_ticks>0
+	# Spend all meter and extend immediately, even if little time remains.
+	if f.barrage: f.form_ticks+=360
+	if id==20: fighters[1-f.seat].heavy_used=true
 	f.power-=m.cost
 	f.ammo-=m.rounds
 	f.vx=0
@@ -404,9 +480,10 @@ func start_move(f:Dictionary,id:int)->void:
 	if id==11: f.vy=23
 	elif not f.ground and not f.follow and f.float_ticks<12: f.vy=mini(f.vy,0)
 	score[f.seat].casts+=1
-	event("move",f,id,m.name)
+	event("move",f,id,roster[f.id].awakened.name if f.barrage else m.name)
 
 func motion(f:Dictionary)->void:
+	if f.seal: return
 	var old:int=f.y
 	if f.act>=0:
 		var m=roster[f.id].moves[f.act]
@@ -464,6 +541,12 @@ func separate()->void:
 		b=fighters[0]
 	var gap:int=123-(b.x-a.x)
 	if gap<=0: return
+	if a.seal:
+		b.x=a.x+(123 if a.x<=MAX_X-123 else -123)
+		return
+	if b.seal:
+		a.x=b.x+(-123 if b.x>=MIN_X+123 else 123)
+		return
 	a.x=clampi(a.x-gap/2,MIN_X,MAX_X-123)
 	b.x=a.x+123
 
@@ -482,6 +565,7 @@ func hitbox(f:Dictionary)->Rect2i:
 	if f.act<0: return Rect2i()
 	var m=roster[f.id].moves[f.act]
 	if f.age<m.start or f.age>=m.start+m.active: return Rect2i()
+	if m.kind in PROJECTILE_SPEED or m.kind=="release": return Rect2i()
 	var top:=188
 	var bottom:=-49
 	var back:=10
@@ -531,58 +615,135 @@ func apply_contact(a:Dictionary,d:Dictionary,amount:int)->int:
 func dance_contact(cut:Dictionary,index:int)->int:
 	# Round cumulative damage, not individual hits. Even at one HP the
 	# finishing blow is the last cue, and the six amounts add up exactly.
-	var count:int=PIPE_CUES.size() if dance.get("pipes",false) else DANCE_CUES.size()
+	var count:int=dance_cues().size()
 	var amount:int=cut.total*(index+1)/count-cut.total*index/count
 	return apply_contact(fighters[cut.who],fighters[cut.victim],amount)
+
+func dance_cues()->Array:
+	if dance.get("acid",false): return ACID_CUES
+	return PIPE_CUES if dance.get("pipes",false) else DANCE_CUES
 
 func tick_dance()->void:
 	# Preserve hitstop, knockback, meters, pending inputs and timers until
 	# the cut-in is over. The replay cursor still advances every tick.
 	dance.tick+=1
 	var pipes:bool=dance.get("pipes",false)
-	if dance.tick>=(PIPE_FRAMES if pipes else DANCE_FRAMES):
+	if dance.tick>=(ACID_FRAMES if dance.get("acid",false) else (PIPE_FRAMES if pipes else DANCE_FRAMES)):
 		dance={}
 		settle()
 		return
-	var index:=(PIPE_CUES if pipes else DANCE_CUES).find(dance.tick)
+	var index:=dance_cues().find(dance.tick)
 	if index<0: return
 	dance.index=index
 	for cut in dance.cuts:
 		var n:=dance_contact(cut,index)
 		event("flurry",fighters[cut.victim],n,cut.label)
 
-func strike(a:Dictionary,d:Dictionary,id:int)->void:
-	var m=roster[a.id].moves[id]
+# Durations count active simulation frames. Hitstop and cinematic cuts are
+# intentionally excluded, and a refreshed poison never postpones its next tick.
+func tick_status(f:Dictionary)->void:
+	for key in ["trail","boost","spec_cd","immune_seal"]:
+		if f[key]: f[key]-=1
+	if f.form_ticks:
+		f.form_ticks-=1
+		if not f.form_ticks: event("revert",f)
+	if not f.poison: return
+	f.poison-=1
+	f.toxin_due-=1
+	if not f.toxin_due:
+		var owner=fighters[1-f.seat]
+		var n:=damage(owner,f,roundi(scaled(owner,f,roster[owner.id].toxin_ratio*f.stacks)))
+		event("toxin",f,n,"慢性侵蚀")
+		f.toxin_due=60
+	if not f.poison:
+		f.stacks=0
+		f.toxin_due=0
+
+func stats(f:Dictionary)->Dictionary:
+	var p=roster[f.id]
+	return p.forms.royal.stats if f.form_ticks else p.stats
+
+func scaled(a:Dictionary,d:Dictionary,ratio:float)->float:
+	var value:float=stats(a).atk*ratio*100.0/stats(d).def
+	if a.boost: value*=1.15
+	if a.poison: value*=0.90
+	return value
+
+func launch(f:Dictionary,m:Dictionary,index:=0)->void:
+	var p=roster[f.id]
+	var kind:String="barrage" if m.kind=="release" else m.kind
+	var ratio:float=m.ratio
+	var reach:int=m.reach
+	if kind=="excalibur": ratio=p.beam_ratios[clampi(f.pre_power/100-1,0,2)]
+	if kind=="barrage": ratio=p.barrage_ratio
+	if kind=="chalk" and f.prepared:
+		reach+=300
+		f.prepared=false
+	projectiles.append({"x":f.x,"y":f.y-(76 if f.act==18 else 110),"dir":f.dir,"who":f.seat,"kind":kind,
+		"index":index,"age":0,"cast":score[f.seat].casts,"id":f.act,"reach":reach,"ratio":ratio})
+	event("launch",f,index,kind)
+
+func tick_projectiles()->void:
+	var remaining:Array=[]
+	for shot in projectiles:
+		var speed:int=PROJECTILE_SPEED[shot.kind]
+		var distance:=mini(shot.reach,speed)
+		var previous:int=shot.x
+		shot.x+=distance*shot.dir
+		if shot.id==18: shot.y+=17
+		shot.reach-=distance
+		shot.age+=1
+		var d=fighters[1-shot.who]
+		var half_height:=21 if shot.kind=="chalk" else 69
+		var box:=Rect2i(mini(previous,shot.x),shot.y-half_height,distance,half_height*2)
+		if box.intersects(hurtbox(d)):
+			if not d.invul:
+				strike(fighters[shot.who],d,shot.id,shot)
+			# A successful evasive step passes through this wave, not the rest.
+		elif shot.reach>0 and shot.x>=MIN_X-61 and shot.x<=MAX_X+61:
+			remaining.append(shot)
+	projectiles=remaining
+
+func strike(a:Dictionary,d:Dictionary,id:int,shot:Dictionary={})->void:
+	var p=roster[a.id]
+	var m=p.moves[id]
 	var book=score[a.seat]
-	a.connected=true
-	a.confirm=ACTIVE_RECOVERY
-	if d.defend:
+	var dir:int=shot.get("dir",a.dir)
+	var barrage:bool=shot.get("kind","")=="barrage"
+	var current:bool=shot.is_empty() or (a.act==id and shot.cast==book.casts)
+	var credit:bool=not barrage or a.wave_cast!=shot.cast
+	var label:String=p.awakened.name if barrage else m.name
+	if current:
+		a.connected=true
+		a.confirm=ACTIVE_RECOVERY
+	if d.defend and not barrage:
 		if d.x!=a.x: d.dir=signi(a.x-d.x)
 		if d.parry>0:
 			d.parry=0
 			d.window=26
 			d.power=mini(300,d.power+38)
 			d.ammo=mini(roster[d.id].ammo,d.ammo+1)
-			a.act=-1
-			a.stun=26
-			a.vx=-a.dir*6
+			if not a.seal:
+				a.act=-1
+				a.stun=26
+				a.vx=-a.dir*6
 			score[d.seat].parry+=1
 			event("parry",d,0,"完美防反")
 			freeze=9
 			return
-		d.guard=maxi(0,d.guard-(110 if id==12 else 15+m.damage/6))
+		d.guard=maxi(0,d.guard-(110 if id==12 else 15+roundi(m.ratio*100)/6))
 		d.spent=47
 		if d.guard:
-			a.blocked=true
-			d.vx=a.dir*9
-			d.x=clampi(d.x+a.dir*26,MIN_X,MAX_X)
+			if current: a.blocked=true
+			d.vx=dir*9
+			d.x=clampi(d.x+dir*26,MIN_X,MAX_X)
 			d.power=mini(300,d.power+8)
 			event("block",d)
 			freeze=4
 			return
 		d.guard=60
 		event("break",d,0,"破防")
-	d.stun=42 if d.defend else (30 if m.lift<0 else 24)
+	d.stun=42 if d.defend and not barrage else (30 if m.lift<0 else 24)
 	d.defend=false
 	d.down=0
 	d.dash=0
@@ -591,44 +752,84 @@ func strike(a:Dictionary,d:Dictionary,id:int)->void:
 	d.lock=0
 	d.ttl=0
 	d.glow=6
-	d.vx=a.dir*m.push
+	d.vx=dir*m.push
 	d.vy=m.lift
-	if m.lift<0:
+	if barrage:
+		d.stun=13
+		if shot.index==WAVES-1:
+			d.vx=dir*28
+			d.vy=-17
+			d.stun=30
+	if p.trait=="shengjun":
+		if not d.poison: d.toxin_due=60
+		d.poison=240
+		d.stacks=3 if id==21 else mini(3,d.stacks+1)
+		event("poison",d,d.stacks,"慢性侵蚀")
+		if m.kind=="seal" and not d.immune_seal and not d.seal:
+			d.seal=150
+			event("seal",d,d.seal,"试卷封印")
+	if d.seal:
+		d.stun=d.seal
+		d.vx=0
+		d.vy=0
+	elif d.vy<0:
 		d.lifts+=1
 		d.ground=false
 		if d.lifts>3: d.vy=14
 	d.combo+=1
 	if d.combo>=MAX_STRING or d.lifts>4:
+		unseal(d)
 		d.stun=16
 		d.invul=32
-		d.vx=a.dir*27
+		d.vx=dir*27
 		d.vy=18
-	var raw:int=m.damage
-	if a.roar and id not in [15,21]: raw=roundi(raw*1.12)
-	var total:=mini(d.hp,raw*maxi(48,108-d.combo*8)/100)
+	if a.trail and m.effect!="mark" and id!=21:
+		a.boost=360
+		a.trail=0
+		event("boost",a,a.boost,p.passive.name)
+	var ratio:float=shot.get("ratio",m.ratio)
+	if a.roar and id not in [15,21]: ratio*=1.12
+	if p.trait=="roar" and not d.link_used and d.received in p.fist_moves and id in p.ruler_moves:
+		ratio*=1.15
+		d.link_used=true
+		event("link",a,0,p.passive.name)
+	d.received=id
+	var base:=scaled(a,d,ratio)
+	var total:=mini(d.hp,roundi(base*maxi(48,108-d.combo*8)/100.0))
+	if barrage:
+		if credit:
+			a.wave_cast=shot.cast
+			a.wave_total=total
+			a.wave_count=0
+		# One combo multiplier per barrage. Missed waves forfeit their share.
+		a.wave_count+=1
+		total=a.wave_total*a.wave_count/WAVES-a.wave_total*(a.wave_count-1)/WAVES
 	var n:int
-	if id==21 and roster[a.id].trait in ["ammo","roar"]:
-		# Two simultaneous finishers can share the same time line without
-		# overwriting the other fighter's damage or deciding a winner early.
+	if id==21 and p.trait in ["ammo","roar","shengjun"]:
+		# Simultaneous finishers share a timeline without losing either hit.
 		if dance.is_empty():
-			dance={"pipes":m.kind=="pipes","who":a.seat,"victim":d.seat,"tick":0,"index":0,"cuts":[]}
-		var cut:={"who":a.seat,"victim":d.seat,"label":m.name,"total":total}
+			dance={"pipes":m.kind=="pipes","acid":m.kind=="acid","who":a.seat,"victim":d.seat,"tick":0,"index":0,"cuts":[]}
+		var cut:={"who":a.seat,"victim":d.seat,"label":label,"total":total}
 		dance.cuts.append(cut)
 		n=dance_contact(cut,0)
 	else:
 		n=apply_contact(a,d,total)
 	book.best=maxi(book.best,d.combo)
-	book.hits+=1
-	var seen:int=book.seen.get(id,0)
-	book.seen[id]=seen+1
-	book.chain+=maxi(0,85-20*seen)+mini(d.combo-1,5)*maxi(0,17-4*seen)
-	if a.cancel or not a.ground:
-		book.aerial+=maxi(0,90-15*seen)
-	if m.cost>0: book.resource+=maxi(0,m.cost/2-seen*20)
-	if m.cost==0: a.power=mini(300,a.power+18+total/6)
-	d.power=mini(300,d.power+12+total/4)
+	if credit:
+		book.hits+=1
+		var seen:int=book.seen.get(id,0)
+		book.seen[id]=seen+1
+		book.chain+=maxi(0,85-20*seen)+mini(d.combo-1,5)*maxi(0,17-4*seen)
+		if a.cancel or not a.ground:
+			book.aerial+=maxi(0,90-15*seen)
+		if m.cost>0: book.resource+=maxi(0,m.cost/2-seen*20)
+	if m.cost==0:
+		var gain:=18+total/6
+		if a.form_ticks: gain=roundi(gain*1.5)
+		a.power=mini(300,a.power+gain)
+	d.power=mini(300,d.power+(12 if credit else 0)+total/4)
 	if m.effect=="mark": a.mark=210
 	if m.effect=="fuse": d.fuse=47
-	freeze=maxi(freeze,15 if id==21 else (9 if m.cost else (6 if id>=12 else (4 if m.damage>=60 else 2))))
-	event("hit",d,n,m.name)
-	if id==21: event("finish",a,n,m.name)
+	freeze=maxi(freeze,3 if barrage else (15 if id==21 else (9 if m.cost else (6 if id>=12 else (4 if m.ratio>=0.6 else 2)))))
+	event("hit",d,n,label)
+	if id==21 and credit: event("finish",a,n,label)

@@ -5,9 +5,11 @@ var library_return:=Screen.HOME
 var return_cursor:=0
 var gallery_time:=0.0
 var music:=AudioStreamPlayer.new()
+var lab_power:=300
 
 func _ready()->void:
 	super()
+	add_child(folio)
 	var loop:AudioStreamWAV=preload("res://audio/duel.wav").duplicate()
 	loop.loop_end=roundi(loop.get_length()*loop.mix_rate)
 	loop.loop_mode=AudioStreamWAV.LOOP_FORWARD
@@ -58,6 +60,7 @@ func _process(dt:float)->void:
 	update_music(dt)
 	ambient+=dt
 	since+=dt
+	if screen in [Screen.PICK,Screen.ARCHIVE]: folio.tick(dt)
 	if screen==Screen.THEATER and gallery_auto:
 		gallery_time+=dt
 		if gallery_time>=(0.32 if gallery_group=="base" else (0.069 if gallery_group=="walk" else 0.123)):
@@ -103,10 +106,18 @@ func advance_match(one:int,two:int,by_frame:=false)->void:
 		goto(Screen.RESULT)
 
 func goto(target:int,index:=0)->void:
+	folio.artwork_only=false
 	if target in [Screen.DUEL,Screen.PAUSE,Screen.MOVES,Screen.THEATER]:
 		speech.stream_paused=target!=Screen.DUEL or (duel!=null and duel.paused_lab)
 	elif target!=Screen.RESULT or screen!=Screen.DUEL or duel==null or duel.mode==Match.REPLAY:
 		speech.clear_lines()
+	if target in [Screen.PICK,Screen.ARCHIVE]:
+		folio.visible=true
+		if target==Screen.PICK and index<2: pick_seat=index
+		if target==Screen.PICK or screen!=Screen.MOVES: preview_form=false
+	else:
+		folio.leave()
+		if target not in [Screen.MOVES,Screen.THEATER]: preview_form=false
 	screen=target
 	cursor=index
 	since=0.0
@@ -122,6 +133,7 @@ func new_match()->void:
 		duel=Match.new(roster,latest.ids,latest.tier,mode,latest.archive)
 	else:
 		duel=Match.new(roster,picks,difficulty,mode)
+	if mode==Match.LAB: duel.sim.set_training_power(lab_power)
 	duel.key_labels=data.names(0)
 	reset_stage()
 	speech.begin(duel)
@@ -144,12 +156,15 @@ func close_replay()->void:
 func commands()->void:
 	library_return=screen
 	if screen==Screen.DUEL: library_return=Screen.PAUSE
-	dossier=picks[1 if screen==Screen.PICK and cursor==1 else 0]
+	if screen!=Screen.ARCHIVE: dossier=picks[pick_seat if screen==Screen.PICK else 0]
 	guide_page=0
 	return_cursor=cursor
 	goto(Screen.MOVES)
 
 func back()->void:
+	if screen==Screen.ARCHIVE and folio.artwork_only:
+		folio.artwork_only=false
+		return
 	if capture>=0:
 		capture=-1
 		return
@@ -163,21 +178,45 @@ func back()->void:
 			goto(Screen.MOVES)
 		Screen.KEYS: goto(Screen.OPTIONS,keyseat+6)
 		Screen.RECORDS: goto(Screen.HOME,4)
+		Screen.ARCHIVE: goto(Screen.HOME,3)
 		Screen.OPTIONS: goto(Screen.HOME,5)
 		Screen.PICK: goto(Screen.HOME,mode)
 		_: goto(Screen.HOME)
 
+func choose_relative(way:int)->void:
+	if screen==Screen.PICK: cursor=pick_seat
+	change(way,true)
+
+func choose_seat(id:int)->void:
+	if id!=pick_seat: preview_form=false
+	pick_seat=id
+	cursor=id
+
+func toggle_form()->void:
+	if screen not in [Screen.ARCHIVE,Screen.MOVES,Screen.THEATER]: return
+	if dossier!=4 or (screen==Screen.THEATER and gallery_group=="barrage"): return
+	preview_form=not preview_form
+	sfx(SLASH,-19,1.36)
+
 func change(delta:int,horizontal:bool)->void:
 	match screen:
-		Screen.HOME: cursor=posmod(cursor+delta,7)
+		Screen.HOME: cursor=posmod(cursor+delta,HOME_NAMES.size())
 		Screen.PICK:
 			if horizontal:
-				if cursor<2: picks[cursor]=posmod(picks[cursor]+delta,roster.size())
+				if cursor<2:
+					choose_seat(cursor)
+					picks[cursor]=posmod(picks[cursor]+delta,roster.size())
+					preview_form=false
 				elif cursor==2: difficulty=posmod(difficulty+delta,3)
 			else:
 				cursor=posmod(cursor+delta,4)
 				if mode==Match.LOCAL and cursor==2: cursor+=delta
-		Screen.MOVES: dossier=posmod(dossier+delta,roster.size())
+				if cursor<2: choose_seat(cursor)
+		Screen.ARCHIVE,Screen.MOVES:
+			if horizontal or screen==Screen.MOVES:
+				dossier=posmod(dossier+delta,roster.size())
+				preview_form=false
+			else: folio.cycle_skill(delta)
 		Screen.THEATER:
 			gallery_auto=false
 			if horizontal:
@@ -217,13 +256,16 @@ func confirm()->void:
 				0,1,2:
 					mode=cursor
 					goto(Screen.PICK)
-				3: commands()
+				3:
+					dossier=picks[0]
+					goto(Screen.ARCHIVE)
 				4: goto(Screen.RECORDS)
 				5: goto(Screen.OPTIONS)
 				6: shutdown()
 		Screen.PICK:
 			if cursor==3: new_match()
 			else: change(1,false)
+		Screen.ARCHIVE: folio.toggle_focus()
 		Screen.MOVES: guide_page=1-guide_page
 		Screen.THEATER: gallery_auto=not gallery_auto
 		Screen.RECORDS: replay()
@@ -268,6 +310,9 @@ func open_gallery()->void:
 	goto(Screen.THEATER)
 
 func press(key:int)->void:
+	if screen==Screen.ARCHIVE and (key==KEY_H or (folio.artwork_only and key in [KEY_ENTER,KEY_KP_ENTER])):
+		folio.artwork_only=not folio.artwork_only
+		return
 	if capture>=0:
 		if key==KEY_ESCAPE:
 			capture=-1
@@ -288,13 +333,18 @@ func press(key:int)->void:
 		if key==KEY_ENTER and duel.intro>1:
 			duel.intro=1
 			return
-		if mode==Match.LAB and key>=KEY_F1 and key<=KEY_F7:
-			if key==KEY_F7:
+		if mode==Match.LAB and key>=KEY_F1 and key<=KEY_F8:
+			if key==KEY_F8:
+				var steps:=[-1,100,200,300]
+				lab_power=steps[(steps.find(lab_power)+1)%steps.size()]
+				duel.sim.set_training_power(lab_power)
+			elif key==KEY_F7:
 				duel.paused_lab=true
 				run_tick(true)
 			else:
 				duel.training_key(key)
 				if key==KEY_F3:
+					duel.sim.set_training_power(lab_power)
 					reset_stage()
 					speech.begin(duel)
 			speech.stream_paused=duel.paused_lab
@@ -311,8 +361,13 @@ func press(key:int)->void:
 		KEY_LEFT,KEY_A: change(-1,true)
 		KEY_RIGHT,KEY_D: change(1,true)
 		KEY_TAB:
-			if screen==Screen.PICK: commands()
+			if screen in [Screen.PICK,Screen.ARCHIVE]: commands()
 			elif screen in [Screen.MOVES,Screen.THEATER]: swap_actor()
+		KEY_1,KEY_2,KEY_3:
+			if screen in [Screen.PICK,Screen.ARCHIVE]: folio.select_skill(key-KEY_1)
+		KEY_PAGEUP,KEY_PAGEDOWN:
+			if screen in [Screen.PICK,Screen.ARCHIVE]: folio.scroll_by(-110 if key==KEY_PAGEUP else 110)
+		KEY_F: toggle_form()
 		KEY_R:
 			if screen==Screen.THEATER: gallery_dir*=-1
 		KEY_F8:
@@ -321,7 +376,21 @@ func press(key:int)->void:
 			if screen==Screen.HOME: notices.popup_centered()
 
 func pointer(code:String)->void:
-	if code.begins_with("row"):
+	if code=="illustration" and screen==Screen.ARCHIVE:
+		folio.artwork_only=true
+		return
+	if code.begins_with("hero"):
+		var id:=code.substr(4).to_int()
+		if id<0 or id>=roster.size(): return
+		preview_form=false
+		if screen==Screen.ARCHIVE: dossier=id
+		elif screen==Screen.PICK:
+			cursor=pick_seat
+			picks[pick_seat]=id
+		sfx(PARRY,-26,1.8,0.025)
+	elif code.begins_with("seat"): choose_seat(code.substr(4).to_int())
+	elif code.begins_with("skill"): folio.select_skill(code.substr(5).to_int())
+	elif code.begins_with("row"):
 		cursor=code.substr(3).to_int()
 		confirm()
 	elif code.begins_with("tier"):
@@ -340,6 +409,9 @@ func pointer(code:String)->void:
 		change(1 if code.ends_with("+") else -1,true)
 	else:
 		match code:
+			"browse-","browse+": choose_relative(1 if code.ends_with("+") else -1)
+			"form": toggle_form()
+			"commands": commands()
 			"back","pause": back()
 			"replay": replay()
 			"start": new_match()
@@ -350,6 +422,7 @@ func pointer(code:String)->void:
 
 func _input(e:InputEvent)->void:
 	if notices and notices.visible: return
+	if screen in [Screen.PICK,Screen.ARCHIVE] and folio.gesture(self,e): return
 	if e is InputEventKey and e.pressed and not e.echo:
 		press(e.keycode)
 	elif e is InputEventJoypadButton and e.pressed and capture<0:
@@ -357,7 +430,8 @@ func _input(e:InputEvent)->void:
 		elif screen!=Screen.DUEL:
 			var buttons={JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_UP:KEY_UP,
 				JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,
-				JOY_BUTTON_Y:KEY_TAB,JOY_BUTTON_X:KEY_F8}
+				JOY_BUTTON_Y:KEY_TAB,JOY_BUTTON_X:KEY_F8 if screen==Screen.MOVES else KEY_F,
+				JOY_BUTTON_LEFT_SHOULDER:KEY_PAGEUP,JOY_BUTTON_RIGHT_SHOULDER:KEY_PAGEDOWN}
 			if buttons.has(e.button_index): press(buttons[e.button_index])
 	elif e is InputEventMouseMotion or e is InputEventMouseButton:
 		var click:bool=e is InputEventMouseButton and e.pressed
