@@ -50,6 +50,10 @@ static func dance_cel(pack:Dictionary,tick:int)->int:
 	return at(pack,"dance",index,[12,12,13,11,11,13,14,10,12,17,1,3,10,14,11,5][index])
 
 static func attack(f:Dictionary,pack:Dictionary,completed:bool=false)->int:
+	if f.act==6 and f.get("crossing",false):
+		if f.age<5: return at(pack,"execution",3,3)
+		if f.age<13: return at(pack,"slash",2+mini(3,(f.age-5)/2),15)
+		return at(pack,"reverse",mini(5,3+(f.age-13)/3),14) if f.age<22 else 5
 	var m=pack.moves[f.act]
 	if pack.trait=="roar": return Tong.pose(f,m)
 	if pack.trait in ["saber","shengjun"]: return Fresh.attack(f,m,pack.trait=="saber")
@@ -114,6 +118,10 @@ static func attack(f:Dictionary,pack:Dictionary,completed:bool=false)->int:
 
 func update(f:Dictionary,pack:Dictionary,sim,seat:int)->void:
 	facing=f.dir
+	if pack.trait=="guoshi":
+		cel=preload("res://ui/twin_motion.gd").pose(f,sim)
+		previous_hp=f.hp
+		return
 	if not sim.dance.is_empty():
 		var d=sim.dance
 		if d.who==seat:

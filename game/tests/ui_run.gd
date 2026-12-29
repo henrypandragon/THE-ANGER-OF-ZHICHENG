@@ -203,6 +203,8 @@ func run()->void:
 	await snap("defense")
 	app.mode=M.LAB
 	app.new_match()
+	# Exercise the cut-in after the defender has spent her automatic counter.
+	app.duel.sim.fighters[1].eye_cd=540
 	for i in 30:
 		app.advance_match(B.DOWN|B.I if i==0 else 0,0)
 		if app.focus>0: break

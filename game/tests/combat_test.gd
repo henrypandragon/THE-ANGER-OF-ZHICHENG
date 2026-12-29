@@ -79,14 +79,14 @@ func routes()->void:
 	]
 	for f in 2:
 		for r in cases[f].size():
-			var s=fight(f,1-f)
+			var s=fight(f,4 if f==0 else 0)
 			s.fighters[0].power=300
 			var chain:=[]
 			var moves:=0
 			for mask in cases[f][r]:
 				if mask==B.O:
 					s.step(0,B.J)
-					for t in packs[1-f].moves[0].start-1: s.step(0,0)
+					for t in packs[s.fighters[1].id].moves[0].start-1: s.step(0,0)
 					s.step(B.O,0)
 					check(s.score[0].parry==1,"parry")
 					while s.freeze>0: s.step(0,0)
@@ -102,7 +102,7 @@ func routes()->void:
 			if verbose: print(caption)
 			check(s.score[0].best==moves and chain[-1]!=-1,caption)
 		# A delayed confirm, launch, jump chase and three-bar finish without a reset.
-		var extended=fight(f,1-f)
+		var extended=fight(f,4 if f==0 else 0)
 		extended.fighters[0].power=300
 		var sequence:=[]
 		for cmd in [fw|j,j,j,up|j,k,j,j,down|i]:
@@ -172,7 +172,7 @@ func frame_checks()->void:
 	check(freeze.fighters[0].act==0,"buffer survives hitstop")
 	# A 15-frame bolt lets us vary how long guard has been held on contact.
 	for defender in packs.size():
-		var limit:=12 if packs[defender].id=="brass" else 4
+		var limit:=60 if packs[defender].id=="brass" else 4
 		for guard_frame in range(1,16):
 			var p=fight(0,defender)
 			var target=p.fighters[1]
@@ -186,34 +186,34 @@ func frame_checks()->void:
 				check(p.freeze==9 and target.window==26,"parry reward and 9 frame stop")
 				if defender==1: check(target.ammo==4,"foresight restores one round")
 			else:
-				check(target.hp==packs[defender].stats.hp and target.guard<100,"hold blocks after parry")
-	var block=fight()
+				check(target.hp<packs[defender].stats.hp and target.guard<100,"hold blocks after parry")
+	var block=fight(0,0)
 	block.step(B.J|B.U,B.O)
 	advance(block,packs[0].moves[12].start,0,B.O)
-	check(block.fighters[1].stun==42 and block.fighters[1].hp<1000,"break guard after window")
-	var trade=fight(1,1)
+	check(block.fighters[1].stun==42 and block.fighters[1].hp<2500,"break guard after window")
+	var trade=fight(0,0)
 	trade.step(B.J,B.J)
 	advance(trade,packs[0].moves[0].start)
-	check(trade.fighters[1].hp==trade.fighters[0].hp and trade.fighters[0].hp<1000,"same frame trade")
+	check(trade.fighters[1].hp==trade.fighters[0].hp and trade.fighters[0].hp<2500,"same frame trade")
 	check(trade.score[1].hits==1 and trade.score[0].hits==1,"same frame hit count")
-	var escape=fight()
+	var escape=fight(0,3)
 	at_hit(escape,B.J)
 	escape.step(0,B.O|B.L)
 	check(escape.fighters[1].power<100 and escape.fighters[1].combo==0 and escape.fighters[1].invul>0,"breakout ends attacking string")
 	advance(escape,30)
 	check(not escape.fighters[1].used and not escape.fighters[1].stun,"next combo can burst again")
-	var no_energy=fight()
+	var no_energy=fight(0,4)
 	no_energy.fighters[0].power=99
 	no_energy.step(B.I,0)
 	check(no_energy.fighters[0].act==-1 and no_energy.fighters[0].power==99,"deny unaffordable move")
 	for count in 3:
-		var s=fight()
+		var s=fight(0,4)
 		s.fighters[0].power=300
 		if count==1: at_hit(s,B.J)
 		s.step([B.I,B.HEAVY,B.DOWN|B.I][count],0)
 		advance(s,3)
 		check(s.fighters[0].power==[200,300,0][count] and s.fighters[0].act==19+count,"super meter cost")
-	var dash=fight()
+	var dash=fight(0,4)
 	at_hit(dash,B.J)
 	dash.step(B.L,0)
 	advance(dash,3)
@@ -259,13 +259,13 @@ func movement_checks()->void:
 	for t in 120:
 		floating.step(B.J if t%7==0 else 0,0)
 	check(floating.fighters[0].ground,"air jab cannot hover indefinitely")
-	var wall=fight(0,1,Sim.MAX_X-179,Sim.MAX_X)
+	var wall=fight(0,4,Sim.MAX_X-179,Sim.MAX_X)
 	at_hit(wall,B.I)
 	wall.step(0,0)
 	check(wall.fighters[1].bounces==1 and wall.fighters[1].vx<0,"one wall bounce")
 	advance(wall,10)
 	check(wall.fighters[1].bounces==1,"no repeat bounce")
-	var tech=fight()
+	var tech=fight(0,4)
 	tech.fighters[0].y=Sim.FLOOR-9
 	tech.fighters[0].vy=33
 	tech.fighters[0].ground=false
@@ -289,7 +289,7 @@ func facing_checks()->void:
 				for delay in [0,1,2,3,8]:
 					# Target is *behind* the intended walk so enemy-facing
 					# logic cannot accidentally pass a direction check.
-					var s=fight(hero,1-hero,960,960-side*520)
+					var s=fight(hero,4 if hero==0 else 0,960,960-side*520)
 					var f=s.fighters[0]
 					s.step(0,0)
 					check(f.dir==-side,"initial stance toward opponent")
@@ -310,7 +310,7 @@ func facing_checks()->void:
 					check(f.dir==facing,"opposite input during active frames cannot flip move")
 					check(s.score[0].hits==0,"attack away from foe must whiff")
 				for lead in [0,2,20]:
-					var s=fight(hero,1-hero,960,960-side*520)
+					var s=fight(hero,4 if hero==0 else 0,960,960-side*520)
 					s.step(0,0)
 					advance(s,lead,B.O)
 					s.step(B.O|hor|button,0)
@@ -319,13 +319,13 @@ func facing_checks()->void:
 					check(f.act==rear and f.dir==-side and signi(f.vx)==side,"guard chord preserves retreat")
 					advance(s,packs[hero].moves[rear].start,hor)
 					check(s.hitbox(f).has_point(Vector2i(f.x-side*100,f.y-115)) and f.dir==-side,"retreat hitbox and facing")
-				var cancel=fight(hero,1-hero,960,960-side*520)
+				var cancel=fight(hero,4 if hero==0 else 0,960,960-side*520)
 				cancel.step(opposite|B.L,0)
 				cancel.step(hor|button,0)
 				var body=cancel.fighters[0]
 				check(not body.dash and not body.invul and body.dir==side and signi(body.vx)==side,"first tick reversal cancels dash")
 				for neutral in [0,1,12,60]:
-					var s=fight(hero,1-hero,960,960-side*420)
+					var s=fight(hero,4 if hero==0 else 0,960,960-side*420)
 					advance(s,6,hor)
 					advance(s,neutral)
 					var f=s.fighters[0]
@@ -335,13 +335,13 @@ func facing_checks()->void:
 					check(f.act==move_index and f.dir==side,"released direction gives neutral move on walked side")
 					advance(s,packs[hero].moves[move_index].start)
 					check(s.hitbox(f).has_point(Vector2i(f.x+side*100,f.y-115)) and not s.score[0].hits,"neutral hitbox matches direction")
-			var dash=fight(hero,1-hero,960,960-side*415)
+			var dash=fight(hero,4 if hero==0 else 0,960,960-side*415)
 			dash.step(hor|B.L,0)
 			check(dash.fighters[0].dir==side and signi(dash.fighters[0].vx)==side,"dash direction")
 			advance(dash,16)
 			dash.step(B.J,0)
 			check(dash.fighters[0].dir==side and signi(dash.fighters[0].vx)==side,"dash ends without enemy snap")
-			var confirm=fight(hero,1-hero,960,960-side*415)
+			var confirm=fight(hero,4 if hero==0 else 0,960,960-side*415)
 			advance(confirm,6,hor)
 			var a=confirm.fighters[0]
 			confirm.step(B.J,0)
@@ -351,11 +351,11 @@ func facing_checks()->void:
 			check(confirm.score[0].hits==1 and signi(confirm.fighters[1].vx)==side,"actual hit and knockback face the same way")
 			advance(confirm,confirm.freeze)
 			check(at_hit(confirm,B.J)==1 and a.dir==side and confirm.score[0].best==2,"facing survives chain")
-			var run=fight(hero,1-hero,960,960+side*160)
+			var run=fight(hero,4 if hero==0 else 0,960,960+side*160)
 			run.step(hor|B.L,0)
 			advance(run,10)
 			check(run.fighters[0].dir==side and run.fighters[1].dir==side,"dash-through turns idle opponent only")
-			var during=fight(hero,1-hero,960,960+side*160)
+			var during=fight(hero,4 if hero==0 else 0,960,960+side*160)
 			during.step(B.J,0)
 			during.fighters[1].x=960-side*210
 			advance(during,8)
@@ -387,7 +387,7 @@ func dance_checks()->void:
 	var finish:=B.DOWN|B.I
 	var start:int=packs[1].moves[21].start
 	var cues:=[0,14,26,42,55,72]
-	var lethal:=roundi(105*3.25*100/95)
+	var lethal:=roundi(145*3.25*100/82)
 	for hp in [950,lethal,89,1]:
 		var s=fight(1,0)
 		var a=s.fighters[0]
@@ -443,17 +443,17 @@ func dance_checks()->void:
 	reduced.fighters[0].power=300
 	at_hit(reduced,B.J)
 	at_hit(reduced,finish)
-	check(reduced.score[0].damage==35+roundi(105*3.25*92/95) and reduced.score[0].hits==2,"scale once before split")
+	check(reduced.score[0].damage==roundi(145*0.32*100/82)+roundi(145*3.25*92/82) and reduced.score[0].hits==2,"scale once before split")
 	var whiff=fight(1,0,150,1750)
 	whiff.fighters[0].power=300
 	whiff.step(finish,0)
 	advance(whiff,42)
-	check(whiff.dance.is_empty() and whiff.score[0].hits==0 and whiff.fighters[1].hp==950,"out of range")
+	check(whiff.dance.is_empty() and whiff.score[0].hits==0 and whiff.fighters[1].hp==2500,"out of range")
 	var guarded=fight(1,0)
 	guarded.fighters[0].power=300
 	guarded.step(finish,B.O)
 	advance(guarded,start,0,B.O)
-	check(guarded.dance.is_empty() and guarded.fighters[1].hp==950 and guarded.fighters[1].guard<100,"block prevents dance")
+	check(guarded.dance.is_empty() and guarded.fighters[1].hp<2500 and guarded.fighters[1].guard<100,"block prevents dance")
 	var counter=fight(1,0)
 	counter.fighters[0].power=300
 	counter.step(finish,0)
@@ -464,6 +464,7 @@ func dance_checks()->void:
 	for f in duel.fighters:
 		f.power=300
 		f.hp=217
+		f.eye_cd=240
 	duel.step(finish,finish)
 	advance(duel,start+86)
 	check(duel.result==2 and duel.score[0].damage==217 and duel.score[1].damage==217,"simultaneous lethal exchanges")
@@ -481,10 +482,10 @@ func roster_checks()->void:
 	fixture.id="third_test"
 	fixture.overrides={0:{"ratio":0.42}}
 	var trio:=Registry.build(Registry.PACKS+[fixture])
-	var demo=Sim.new(trio,trio.size()-1,1)
+	var demo=Sim.new(trio,trio.size()-1,4)
 	demo.fighters[0].x=1150
 	at_hit(demo,B.J)
-	check(trio.size()==Registry.PACKS.size()+1 and demo.score[0].damage==45 and trio[0].moves[0].ratio!=0.42,"third pack override independent")
+	check(trio.size()==Registry.PACKS.size()+1 and demo.score[0].damage==82 and trio[0].moves[0].ratio!=0.42,"third pack override independent")
 	var ammo=fight(1,0)
 	at_hit(ammo,B.U)
 	check(ammo.fighters[0].ammo==5,"spend round")
@@ -500,15 +501,18 @@ func roster_checks()->void:
 	at_hit(fire,B.DOWN|B.U)
 	var hp:int=fire.fighters[1].hp
 	advance(fire,54)
-	check(fire.fighters[1].hp==hp-64 and fire.fighters[1].fuse==0,"fuse explodes exactly once")
-	var warp=fight(0,1,Sim.MAX_X-175,Sim.MAX_X)
+	check(fire.fighters[1].hp==hp-roundi(145*0.58*100/82) and fire.fighters[1].fuse==0,"fuse explodes exactly once")
+	var warp=fight(0,4,Sim.MAX_X-175,Sim.MAX_X)
 	at_hit(warp,B.U)
 	warp.step(B.SPEC,0)
 	check(warp.fighters[0].x>warp.fighters[1].x and warp.fighters[0].x<=Sim.MAX_X and warp.fighters[0].mark==0,"mark consumed near wall")
-	for seat in packs.size():
+	for variant in packs.size()+1:
+		var dragon:bool=variant==packs.size()
+		var seat:int=5 if dragon else variant
 		var seen:={}
 		for id in 24:
-			var test=fight(seat,1 if seat==0 else 0)
+			var test=fight(seat,4 if seat==0 else 0)
+			test.fighters[0].dragon=dragon
 			test.fighters[0].power=300
 			if id in [8,9,10,11,18]:
 				test.step(B.K,0)
@@ -519,7 +523,8 @@ func roster_checks()->void:
 				for prev in (id-8 if id>=9 else id):
 					at_hit(test,B.J)
 			if id==20: at_hit(test,B.J)
-			if id==21 and seat==4: test.fighters[0].form_ticks=1500
+			if id==21 and seat==5 and not dragon: test.fighters[0].hp=1599
+			if id==21 and seat==4: test.fighters[0].form_ticks=1200
 			if id==22:
 				test.fighters[0].window=12
 			var masks=[B.J,B.J,B.J,B.J,B.UP|B.J,B.DOWN|B.J,B.RIGHT|B.J,B.O|B.LEFT|B.J,B.J,B.J,B.J,B.DOWN|B.J,
@@ -597,7 +602,7 @@ func scoring_checks()->void:
 	other.left=1
 	other.step(0,0)
 	check(other.result==1,"timeout decided by health")
-	var ko=fight()
+	var ko=fight(0,4)
 	ko.fighters[1].hp=12
 	ko.step(B.J,0)
 	advance(ko,10)
@@ -605,7 +610,7 @@ func scoring_checks()->void:
 	var final=ko.snapshot()
 	ko.step(B.U,B.K)
 	check(ko.snapshot()==final and not ko.events,"ended simulation immutable")
-	var draw=fight()
+	var draw=fight(0,4)
 	for f in draw.fighters: f.hp=1
 	draw.step(B.J,B.J)
 	advance(draw,8)
@@ -614,9 +619,9 @@ func scoring_checks()->void:
 	for i in 8:
 		train.step(B.U,0)
 		advance(train,65)
-	check(train.result==-1 and train.left==Sim.CLOCK and train.fighters[1].hp==950 and train.fighters[0].ammo==6 and train.fighters[0].power==300,"infinite practice")
+	check(train.result==-1 and train.left==Sim.CLOCK and train.fighters[1].hp==2500 and train.fighters[0].ammo==6 and train.fighters[0].power==300,"infinite practice")
 	check(train.score[0].chain<train.score[0].hits*85,"repeated hits yield diminishing points")
-	var limit=fight()
+	var limit=fight(0,4)
 	var target=limit.fighters[1]
 	for i in Sim.MAX_STRING:
 		limit.strike(limit.fighters[0],target,0)
@@ -624,7 +629,7 @@ func scoring_checks()->void:
 	print("Health caps, grades, timeout, damage score and training tested.")
 
 func intelligence_checks()->void:
-	for level in 3:
+	for level in Brain.REACTION.size():
 		var ai=Brain.new(1,level,111)
 		var twin=Brain.new(1,level,111)
 		var s=fight()
@@ -658,7 +663,7 @@ func intelligence_checks()->void:
 
 func full_match_checks()->void:
 	for kind in [Match.SOLO,Match.LOCAL]:
-		for tier in 3:
+		for tier in Match.TIERS.size():
 			var series=Match.new(packs,[tier%2,1-tier%2],tier,kind)
 			series.seed_base=51+tier
 			series.brain=Brain.new(1,tier,series.seed_base+1)
@@ -673,7 +678,7 @@ func full_match_checks()->void:
 				replay.step(B.J,B.J|B.K)
 			check(replay.done and replay.wins==series.wins and replay.stats==series.stats,"match result replay")
 			check(replay.sim.snapshot()==series.sim.snapshot(),"last round replay state")
-	var lab=Match.new(packs,[1,0],1,Match.LAB)
+	var lab=Match.new(packs,[4,0],1,Match.LAB)
 	lab.training_key(KEY_F4)
 	for tick in 45: lab.step(B.U if tick==0 else 0,0)
 	lab.training_key(KEY_F4)
@@ -692,7 +697,7 @@ func full_match_checks()->void:
 	check(lab.box_view,"box display flag")
 	lab.training_key(KEY_F3)
 	check(lab.sim.frame==0 and lab.history.size()==0,"lab resets")
-	print("Three tiers x two modes, best-of-three archives, replay, lab recording and stepping tested.")
+	print("Four tiers x two modes, best-of-three archives, replay, lab recording and stepping tested.")
 
 func continuous_soak()->void:
 	var sim=Sim.new(packs,0,1,true)

@@ -30,7 +30,7 @@ func _initialize()->void:
 	var s=fight(2,0)
 	s.step(B.SPEC,B.J)
 	advance(s,45)
-	check(s.fighters[0].hp<1150 and not s.fighters[0].roar_cd,"interrupt")
+	check(s.fighters[0].hp<4000 and not s.fighters[0].roar_cd,"interrupt")
 	s=fight(2,0,0,1380)
 	var a=s.fighters[0]
 	s.step(B.SPEC,0)
@@ -51,13 +51,13 @@ func _initialize()->void:
 			s=fight(2,0)
 			s.fighters[0].roar=buff
 			var id:=at_hit(s,cmd)
-			var base:float=100*packs[2].moves[id].ratio*100/95
+			var base:float=165*packs[2].moves[id].ratio*100/82
 			check(s.score[0].damage==roundi(base*1.12 if buff and cmd!=FIRE else base),"damage "+str(cmd))
 		s=fight(2,0,0,741)
 		s.fighters[0].roar=buff
 		s.step(FIRE,0)
 		advance(s,62)
-		check(s.score[0].damage==(89 if buff else 0),"fire reach")
+		check(s.score[0].damage==(171 if buff else 0),"fire reach")
 	for side in [-1,1]:
 		s=fight(2,0,310,310+side*410)
 		s.fighters[0].y=621
@@ -69,7 +69,7 @@ func _initialize()->void:
 			var r=s.hitbox(s.fighters[0])
 			check(not r.has_area() or (r.position.x>=30 and r.end.x<=590),"no spill")
 	for choice in ["guard","parry","dodge","jump","miss","hit"]:
-		s=fight(2,1,0,960 if choice=="miss" else 227)
+		s=fight(2,4,0,960 if choice=="miss" else 227)
 		s.fighters[0].power=300
 		var cues:=[]
 		for tick in 205:
@@ -91,7 +91,7 @@ func _initialize()->void:
 				s.restore(snap)
 		print(choice," ",cues)
 		check(s.fighters[0].power==0 and s.dance.is_empty(),"spend once and finish")
-		check(cues.size()==(8 if choice=="hit" else 0) and s.score[0].damage==(325 if choice=="hit" else 0),"PVC "+choice)
+		check(cues.size()==(8 if choice=="hit" else 0) and s.score[0].damage==(536 if choice=="hit" else (268 if choice=="guard" else 0)),"PVC "+choice)
 	for tier in 3:
 		var m=Match.new(packs,[2,2],tier,Match.SOLO)
 		var bot=Brain.new(0,tier,55)

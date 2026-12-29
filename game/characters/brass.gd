@@ -1,8 +1,8 @@
 extends RefCounted
 const PROFILE={
-	"stats":{"hp":1000,"atk":105,"def":100,"power":100},
-	"passive":{"name":"预知眼","desc":"防反窗口延长至 12 帧。成功时回复一发弹药，并可接枪剑防反。"},
-	"special":{"name":"处决令","desc":"大步突进，以双刀重击敌人。即使空膛也可以释放。"},
+	"stats":{"hp":2800,"atk":145,"def":94,"power":100},
+	"passive":{"name":"预知眼","desc":"自动防反下一次可格挡攻击，冷却 9 秒。起防 1 秒内触发仅冷却 5 秒。每次眩晕对手 26 帧（霸体除外），回复 6% 最大生命，本回合叠加 7% 基础攻击。冷却中仍可普通防反。"},
+	"special":{"name":"处决令","desc":"双刀突进。命中后 4 秒内按 J 追击「越界横断」，穿身横斩后可继续连段。"},
 	"ultimate":{"name":"刀剑乱舞","desc":"起手命中后锁定目标，以六段枪剑交错斩击完成处决。起手可格挡或防反。"},
 	"fuse_ratio":0.58,
 	"voice":preload("res://characters/val_voice.gd"),
@@ -46,7 +46,7 @@ const PROFILE={
 		15:["edges",Rect2(0,467,834,474),Vector2(530,909)],
 		16:["edges",Rect2(835,467,837,474),Vector2(1263,900)]},
 	"speed":10,"range":315,"trait":"ammo","ammo":6,
-	"parry_frames":12,"parry_name":"预知眼",
+	"parry_frames":60,"parry_name":"预知眼",
 	"names":["弯刀斜斩","返月","双刃绞","回身斩","逆锋","绊足","踏步斩","退步斩","掠刃","回切","落铳","坠锋","碎甲","铳鸣","破空礼","埋火","穿甲令","退射","空中速射","处决令","铁幕齐鸣","刀剑乱舞","枪剑防反","刀背"],
-	"routes":["J → J → J → J","J → 前 U → I","上 J → K → J → J → 下 J","前 J → 下 U → U","J → J → 上 U → 上 I","防反 → 前 U → 下 I"]
+	"routes":["J → J → J → J","J → 前 U → I → J → J","上 J → K → J → J → 下 J","前 J → 下 U → U","J → J → 上 U → 上 I","防反 → 前 U → 下 I"]
 }

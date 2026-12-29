@@ -104,7 +104,7 @@ func dance_screen(sim,rig,poses:Array,tint:float)->void:
 	# Character silhouettes stay visible against both the bright and dark sweeps.
 	draw_set_transform(right,0.0 if b.ground else -face*0.064*power,Vector2.ONE*mag)
 	var enemy_cel:int=poses[b.seat].cel if d.cuts.size()==1 else Motion.dance_cel(victim,t)
-	Actors.draw_actor(self,victim,enemy_cel,Vector2.ZERO,Actors.FIGHT_SCALE,-face,Color(1,1-power*0.56*tint,1-power*0.42*tint),b.form_ticks>0)
+	Actors.draw_actor(self,victim,enemy_cel,Vector2.ZERO,Actors.FIGHT_SCALE,-face,Color(1,1-power*0.56*tint,1-power*0.42*tint),b.form_ticks>0 or b.dragon)
 	draw_set_transform(left,skew,Vector2.ONE*mag)
 	if beat in [1,2,3,4,5]:
 		for j in range(3,0,-1):

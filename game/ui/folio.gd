@@ -4,9 +4,9 @@ extends Control
 # and controls are drawn by the parent so they share the menu's hit testing.
 const Seals=preload("res://ui/skill_seals.gd")
 const SERIF=preload("res://fonts/NotoSerifSC-Bold.ttf")
-const TITLE=["SASUKE UCHIHA","VALENCINA","TONG ZHICHENG","SHENGJUN","ARTORIA PENDRAGON"]
-const ROMAN=["I","II","III","IV","V"]
-const SHORT=["佐助","瓦伦希娜","童志诚","圣君","Saber"]
+const TITLE=["SASUKE UCHIHA","VALENCINA","TONG ZHICHENG","SHENGJUN","ARTORIA PENDRAGON","GUOSHI"]
+const ROMAN=["I","II","III","IV","V","VI"]
+const SHORT=["佐助","瓦伦希娜","童志诚","圣君","Saber","国师"]
 const PANEL=Rect2(1370,186,480,565)
 const WARM=Color("ebcb92")
 const WHITE=Color("fff6e4")
@@ -96,11 +96,14 @@ func _shade(page,r:Rect2,c1:Color,c2:Color,vertical:=false)->void:
 	page.draw_polygon(PackedVector2Array([p,Vector2(e.x,p.y),e,Vector2(p.x,e.y)]),
 		PackedColorArray([c1,c1,c2,c2] if vertical else [c1,c2,c2,c1]))
 
+func _slot(id:int)->int:
+	return 5 if id>=6 else mini(id,4)
+
 func _swap(page,id:int)->void:
 	if art_id==id: return
-	var form_change:=id>=4 and art_id>=4
+	var form_change:=_slot(id)==_slot(art_id)
 	if art_id>=0 and not form_change:
-		var delta:=posmod(mini(id,4)-mini(art_id,4),page.roster.size())
+		var delta:=posmod(_slot(id)-_slot(art_id),page.roster.size())
 		swipe_dir=1 if delta<=page.roster.size()/2 else -1
 	previous=current
 	current=_load_art(id)
@@ -109,14 +112,15 @@ func _swap(page,id:int)->void:
 	expanded=2 if form_change or id==5 else 1
 	_focus=expanded
 	scroll=0
-	_pack=page.roster[mini(id,4)]
+	_pack=page.roster[_slot(id)]
+	if id==7: _pack=_pack.dragon
 	_revealed=id==5
 	_ink=Color("ffda86") if _revealed else _pack.accent
 	_details=[_pack.passive,_pack.special,_pack.awakened if _revealed else _pack.ultimate]
 
 func paint(page,id:int,archive:bool,seat:int)->void:
 	_swap(page,id)
-	var selected:int=mini(id,4)
+	var selected:int=_slot(id)
 	var keyseat:=1 if not archive and page.mode==page.Match.LOCAL and seat==1 else 0
 	var keys:Array=page.data.names(keyseat)
 	_labels=["自动",keys[8],keys[3]+" + "+keys[8]]
@@ -184,20 +188,20 @@ func _identity(page,id:int,alpha:float,seat:int)->void:
 		var yy:=513+69*i
 		page.label(["生命值","攻击力","防御力"][i],80,yy,25,col)
 		page.label(["HP","ATK","DEF"][i],177,yy-2,17,gold,false,true)
-		var amount:float=float(values[i])/[1300.0,150.0,130.0][i]
+		var amount:float=float(values[i])/[4000.0,200.0,130.0][i]
 		for j in 15:
 			var x:=230+12*j
 			page.plate(Rect2(x,yy-19,11,16),Color(_ink,alpha*(0.9 if float(j)/15<amount else 0.2)),3.0)
 		page.label(str(values[i]),476,yy,33,col,true,true)
 	page.line(82,683,507,683,Color(WARM,alpha*0.55),1)
 	var keyname:String=page.data.names(seat)[10]
-	var spec:String=["易位","装填","战吼","整理教案","风王疾步"][id]
+	var spec:String=["易位","装填","战吼","整理教案","风王疾步","弹跳扑进" if art_id==7 else "穿身墨步"][id]
 	page.label("专属动作",82,730,23,gold)
 	page.label(spec,207,730,25,col)
 	page.label(keyname,450,730,22 if keyname.length()<7 else 16,accent,true)
 
 func _tools(page,archive:bool,id:int)->void:
-	var title:String="角色档案" if archive else ["单人对战","训练模式","双人对战"][page.mode]
+	var title:String="角色档案" if archive else ["单人对战","训练模式","双人对战","","无尽挑战"][page.mode]
 	page.hot("back",Rect2(55,34,153,66))
 	page.plate(Rect2(55,34,153,66),OXBLOOD if page.hover=="back" else Color("091320cf"),9)
 	page.line(98,54,84,67,WHITE,2)
@@ -209,8 +213,8 @@ func _tools(page,archive:bool,id:int)->void:
 		page.plate(original,OXBLOOD if page.hover=="illustration" else Color("091320dd"),8)
 		page.hot("illustration",original)
 		page.label("H    查看原画",537,75,23,WHITE,true)
-	if archive and id==4:
-		var label:String="基础形态" if _revealed else "真名解放"
+	if archive and id in [4,5]:
+		var label:String=("人形" if art_id==7 else "龙形") if id==5 else ("基础形态" if _revealed else "真名解放")
 		var r:=Rect2(1321,32,267,66)
 		page.plate(r,OXBLOOD if page.hover=="form" else Color("091320dd"),8)
 		page.hot("form",r)
@@ -270,10 +274,14 @@ func _picker(page)->void:
 		page.line(x,1002,x+333,1002,p.accent if active else Color("6d695e"),4 if active else 1)
 		if active: page.diamond(x+170,921,6,p.accent)
 	page.label("VS",465,971,29,WARM,true)
-	if page.mode!=page.Match.LOCAL:
+	if page.mode==page.Match.ENDLESS:
+		var run=page.data.endurance.get(page.run_key(page.picks),{})
+		page.label("困难   /   对手不死   /   一条命",1158,953,25,WARM,true)
+		page.label("本组最高分   %s"%str(run.get("points","—")),1158,992,24,MIST,true)
+	elif page.mode!=page.Match.LOCAL:
 		page.label("难度",935,968,23,MIST)
-		for i in 3:
-			var x:=1011+i*126
+		for i in page.Match.TIERS.size():
+			var x:int=988+i*117
 			var code:="tier%d"%i
 			var active:bool=i==page.difficulty
 			var r:=Rect2(x,927,115,67)
@@ -295,9 +303,11 @@ func _picker(page)->void:
 	page.line(1803,960,1791,972,WHITE,2)
 	var hint:="← →  切换角色 / 难度        ↑ ↓  选择项目        1 · 2 · 3  展开技能        Enter  确认        Esc  返回"
 	if page.cursor==2:
-		var strategy:String=["反应较慢，以短连段为主","主动防守，利用平台追击","预判重复动作，保留脱连能量"][page.difficulty]
+		var strategy:String=["反应较慢，以短连段为主","主动防守，利用平台追击","预判重复动作，保留脱连能量","专属起手、确认连段、抓破绽反击"][page.difficulty]
 		if page.mode==page.Match.LAB: strategy="仅影响电脑假人    /    "+strategy
 		hint=strategy+"        ← →  切换难度        Enter  确认        Esc  返回"
+	elif page.mode==page.Match.ENDLESS:
+		hint="每 30 秒对手变强    /    伤害 × 3 加操作分    /    频繁重复同一招会降低操作奖励"
 	elif page.mode==page.Match.LOCAL:
 		hint=hint.replace(" / 难度","")
 	page.label(hint,960,1050,21,MIST,true)
@@ -336,7 +346,7 @@ func _metrics()->String:
 		return "攻击倍率    /    %d%% – %d%%"%[roundi(ratios.front()*100),roundi(ratios.back()*100)]
 	var move:Dictionary=_pack.moves[19 if expanded==1 else 21]
 	var ratio:float=_pack.barrage_ratio if _revealed and expanded==2 else move.ratio
-	if ratio==0: return "形态转换    /    持续 25 秒"
+	if ratio==0: return "形态转换    /    持续 %d 秒"%_pack.release_seconds
 	return "攻击倍率    /    %d%%"%roundi(ratio*100)
 
 func _draw()->void:
@@ -347,18 +357,18 @@ func _draw()->void:
 		var active:=expanded==i
 		var hovered:bool=get_parent().hover=="skill%d"%i
 		var c:=_ink if active or hovered else WARM
-		var emblem:=15 if _revealed and i==2 else mini(art_id,4)*3+i
+		var emblem:=(16+(3 if art_id==7 else 0)+i) if art_id>=6 else 15 if _revealed and i==2 else mini(art_id,4)*3+i
 		draw_rect(r,Color("243346") if active or hovered else Color("111d2bf6"))
 		draw_line(r.position,Vector2(size.x,r.position.y),Color("524c42"))
 		if active: draw_rect(Rect2(0,r.position.y,4,r.size.y),_ink)
 		seals.seal(self,Vector2(22,y+18),emblem,_ink if active or hovered else WARM)
 		_text(["被动","特殊技","大招"][i],119,y+39,19,c)
 		if i:
-			_text("一格能量" if i==1 else "全部能量",203,y+39,18,MIST)
-		_text(_details[i].name,118,y+80,30,WHITE)
+			_text("一格能量" if i==1 else ("两格能量" if _pack.moves[21].cost==200 else "全部能量"),203,y+39,18,MIST)
+		_text(_details[i].name,118,y+80,16 if _details[i].name.length()>16 else 30,WHITE)
 		var key_width:=SERIF.get_string_size(_labels[i],HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
 		var key_size:=clampi(int(21*155/maxf(key_width,1)),13,21)
-		_text(_labels[i],251,y+66,key_size,c,HORIZONTAL_ALIGNMENT_RIGHT,155)
+		_text(_labels[i],251,y+ (39 if _details[i].name.length()>16 else 66),key_size,c,HORIZONTAL_ALIGNMENT_RIGHT,155)
 		draw_line(Vector2(429,y+58),Vector2(449,y+58),c,2)
 		if not active: draw_line(Vector2(439,y+48),Vector2(439,y+68),c,2)
 		if active:

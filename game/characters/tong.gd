@@ -1,8 +1,8 @@
 extends RefCounted
 const Frames=preload("res://characters/tong_frames.gd")
 const PROFILE={
-	"stats":{"hp":1150,"atk":100,"def":110,"power":100},
-	"passive":{"name":"拳尺相接","desc":"拳击命中后紧接戒尺攻击，该击伤害 ×1.15。每段连击限一次，与战吼乘算。"},
+	"stats":{"hp":4000,"atk":165,"def":116,"power":100},
+	"passive":{"name":"拳尺相接","desc":"地面与空中普攻吸取实际伤害的 10% 回复生命。拳击后接戒尺，该击伤害 ×1.15，每段连击限一次，与战吼乘算。"},
 	"special":{"name":"铁拳制裁","desc":"近距离挥出铁拳，将敌人击飞。可接在冲撞之后，享受战吼强化。"},
 	"ultimate":{"name":"万管归宗","desc":"召唤水管列阵。首管命中后锁定敌人，群管交错穿袭，最后齐射。"},
 	"fist_moves":[0,1,4,6,8,9,11,12,19,22],

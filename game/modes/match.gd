@@ -3,8 +3,10 @@ const Sim=preload("res://combat/simulation.gd")
 const Session=preload("res://combat/session.gd")
 const Brain=preload("res://combat/brain.gd")
 const B=preload("res://combat/buttons.gd")
-enum { SOLO, LAB, LOCAL, REPLAY }
-const TIERS=["简单","普通","困难"]
+enum { SOLO, LAB, LOCAL, REPLAY, ENDLESS }
+const CHUNK=600
+const KEEP=30
+const TIERS=["简单","普通","困难","大师"]
 const DUMMIES=["木桩","防守","跳跃","反击","电脑","回放"]
 var mode:int
 var packs:Array
@@ -41,7 +43,7 @@ var combo_until:=[0,0]
 func _init(roster:Array,pick:Array,difficulty:int,kind:int,source:Array=[]):
 	packs=roster
 	ids=pick.duplicate()
-	tier=difficulty
+	tier=2 if kind==ENDLESS else difficulty
 	mode=kind
 	archive=source if kind==REPLAY else []
 	stats=[Sim.blank(),Sim.blank()]
@@ -52,6 +54,9 @@ func begin_round()->void:
 	round_no+=1
 	session=Session.new(packs,ids[0],ids[1],mode==LAB)
 	sim=session.sim
+	if mode==ENDLESS:
+		sim.endless=true
+		sim.fighters[1].power=300
 	if mode==LAB:
 		sim.fighters[0].x=807
 		sim.fighters[1].x=996
@@ -60,7 +65,9 @@ func begin_round()->void:
 	brain=Brain.new(1,tier,seed_base+round_no)
 	session.providers=[human_one,opponent]
 	if mode==REPLAY:
-		timeline=archive[round_no-1]
+		if archive[0] is Dictionary:
+			sim.restore(archive[0].state)
+		else: timeline=archive[round_no-1]
 	intro=0 if mode==LAB else (88 if mode!=REPLAY else 34)
 	outro=0
 	tape_i=0
@@ -135,11 +142,22 @@ func step(a:int,b:int,by_frame:=false)->void:
 	if outro:
 		outro-=1
 		if not outro:
-			if 2 in wins or (mode==REPLAY and round_no>=archive.size()): done=true
+			if sim.endless or 2 in wins or (mode==REPLAY and round_no>=archive.size()): done=true
 			else: begin_round()
 		return
 	player_masks=[a,b]
-	if mode==REPLAY:
+	if mode==ENDLESS:
+		if sim.frame%CHUNK==0:
+			if archive.size()==KEEP: archive.pop_front()
+			archive.append({"state":sim.snapshot(),"inputs":PackedInt32Array()})
+		var bot:=opponent(sim)
+		archive.back().inputs.append(a|(bot<<14))
+		sim.step(a,bot)
+	elif mode==REPLAY and sim.endless:
+		var offset:int=sim.frame-archive[0].state.frame
+		var packed:int=archive[offset/CHUNK].inputs[offset%CHUNK]
+		sim.step(packed&16383,packed>>14)
+	elif mode==REPLAY:
 		if sim.frame>=timeline.size():
 			done=true
 			return
@@ -165,8 +183,8 @@ func step(a:int,b:int,by_frame:=false)->void:
 				if k=="seen": continue
 				if k in ["best","peak"]: stats[i][k]=maxi(stats[i][k],sim.score[i][k])
 				else: stats[i][k]+=sim.score[i][k]
-		if mode!=REPLAY: archive.append(session.inputs)
+		if mode not in [ENDLESS,REPLAY]: archive.append(session.inputs)
 		outro=93
 
 func recap()->Dictionary:
-	return {"ids":ids.duplicate(),"tier":tier,"archive":archive,"mode":mode,"wins":wins.duplicate(),"stats":stats.duplicate(true)}
+	return {"elapsed":sim.elapsed,"ids":ids.duplicate(),"tier":tier,"archive":archive,"mode":mode,"wins":wins.duplicate(),"stats":stats.duplicate(true)}

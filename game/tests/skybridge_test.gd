@@ -42,7 +42,7 @@ func _initialize():
 					for f in fighters:
 						var foot=cam.project(Vector2(f.x,f.y))
 						require(foot.x>=71 and foot.x<=1849 and foot.y<=909 and foot.y-282*cam.zoom>=168,"escaped "+str(foot))
-	for level in 3:
+	for level in Brain.REACTION.size():
 		for slot in 2:
 			for deck in S.LEDGES.size():
 				var sim=S.new(roster,slot,1-slot,true)

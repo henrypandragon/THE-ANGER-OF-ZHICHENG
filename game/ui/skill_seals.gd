@@ -129,6 +129,24 @@ func seal(canvas:CanvasItem,pos:Vector2,idx:int,c:Color,scale_factor:float=1)->v
 			flare(36,36,10,DARK)
 			flare(36,36,6)
 			for i in [12,36,60]: flare(i,20 if i!=36 else 13,5)
+		16,19:
+			ring(36,36,23,c,3)
+			path([14,36,36,23,58,36,36,49,14,36])
+			ring(36,36,7,PAPER,4)
+		17:
+			path([36,9,56,44,16,44,36,9,36,62],c,4)
+			flare(36,33,9)
+		18:
+			for s in [-1,1]:
+				for j in 3: path([36,51-j*6,36+16*s,47-j*8,36+(22+j*3)*s,34-j*9],c,4)
+			flare(36,23,10)
+		20:
+			for j in 4: path([17+j*9,39,16+j*9,21,22+j*9,18,24+j*9,36],c,3)
+			path([17,37,24,53,47,53,56,32,37,38,32,45],PAPER,4)
+		21:
+			path([14,13,58,58,41,53],c,4)
+			path([58,13,14,58,31,53],PAPER,4)
+			flare(36,36,12)
 		15: # Salvo.
 			blade(19,46,3,28,c)
 			blade(53,46,3,28,c)

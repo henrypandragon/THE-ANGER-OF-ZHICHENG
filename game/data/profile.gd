@@ -5,6 +5,8 @@ const STANDARD=[B.DEFAULTS,PAD2]
 const FILE="user://battle-v1.cfg"
 var keys=[B.DEFAULTS.duplicate(),PAD2.duplicate()]
 var records={}
+var endurance:={}
+var touch:={"enabled":OS.has_feature("web") and (OS.has_feature("web_android") or OS.has_feature("web_ios") or DisplayServer.is_touchscreen_available()),"size":1,"alpha":1,"mirror":false}
 var levels=[7,2,2]
 var music_level:=5
 var voice_level:=8
@@ -64,6 +66,14 @@ func _init(path:=FILE):
 	if volume is int: music_level=clampi(volume,0,10)
 	var dialogue=cfg.get_value("settings","voice",8)
 	if dialogue is int: voice_level=clampi(dialogue,0,10)
+	if cfg.has_section("endurance"):
+		for key in cfg.get_section_keys("endurance"):
+			var run=cfg.get_value("endurance",key)
+			if run is Dictionary and ["points","elapsed","best","damage","tech"].all(func(k): return run.get(k) is int and run[k]>=0):
+				endurance[key]=run
+	for k in touch:
+		var opt=cfg.get_value("touch",k,touch[k])
+		if typeof(opt)==typeof(touch[k]): touch[k]=clampi(opt,0,2) if opt is int else opt
 	if cfg.has_section("records"):
 		for key in cfg.get_section_keys("records"):
 			var value=cfg.get_value("records",key)
@@ -76,6 +86,8 @@ func save()->void:
 	cfg.set_value("settings","levels",levels)
 	cfg.set_value("settings","music",music_level)
 	cfg.set_value("settings","voice",voice_level)
+	for k in touch: cfg.set_value("touch",k,touch[k])
+	for k in endurance: cfg.set_value("endurance",k,endurance[k])
 	for k in records: cfg.set_value("records",k,records[k])
 	save_error=cfg.save(filename)!=OK
 
@@ -93,6 +105,12 @@ func best(id:String,tier:int)->int:
 func record(id:String,tier:int,amount:int)->bool:
 	if best(id,tier)>=amount: return false
 	records[id+"_"+str(tier)]=amount
+	save()
+	return true
+
+func record_run(key:String,run:Dictionary)->bool:
+	if endurance.has(key) and endurance[key].points>=run.points: return false
+	endurance[key]=run
 	save()
 	return true
 

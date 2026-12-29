@@ -57,7 +57,7 @@ func react(e:Dictionary,sim,seat:int)->String:
 		"finish":
 			# Finish is emitted once for the three-bar hit. e.n is damage.
 			if self_event:
-				if executions==0: rage_first=fighter.hp<=350
+				if executions==0: rage_first=fighter.hp*100<=sim.stats(fighter).hp*35
 				return "rage" if (executions%2==1)!=rage_first else "execution"
 		"move":
 			if self_event and e.n==19: return "challenge"
@@ -72,7 +72,7 @@ func react(e:Dictionary,sim,seat:int)->String:
 		"break":
 			return "broken" if self_event else "shatter"
 		"parry":
-			if self_event: return "foresight"
+			if self_event: return "guard" if e.get("tag","")=="完美防反" else "foresight"
 		"block":
 			if self_event:
 				blocks+=1

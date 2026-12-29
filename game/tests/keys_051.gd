@@ -79,7 +79,7 @@ func run()->void:
 	app.new_match()
 	key(KEY_L)
 	app.run_tick()
-	expect(app.duel.sim.fighters[0].parry==12,"L foresight")
+	expect(app.duel.sim.fighters[0].parry==60,"L foresight")
 	app.mode=M.LOCAL
 	app.new_match()
 	app.duel.intro=0

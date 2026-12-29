@@ -159,7 +159,7 @@ func pipe_screen(sim,camera,poses:Array,intensity:float)->void:
 		var fighter=sim.fighters[seat]
 		var pos:Vector2=display_roots[seat]
 		var tint:=Color.WHITE if seat==d.who else Color.WHITE.lerp(Color(2.4,1.8,1.2),pulse*intensity)
-		Actors.draw_actor(self,roster[fighter.id],poses[seat].cel,pos,zoom*Actors.FIGHT_SCALE,poses[seat].facing,tint,fighter.form_ticks>0)
+		Actors.draw_actor(self,roster[fighter.id],poses[seat].cel,pos,zoom*Actors.FIGHT_SCALE,poses[seat].facing,tint,fighter.form_ticks>0 or fighter.dragon)
 	for n in Sim.PIPE_CUES.size():
 		var delta:int=t-Sim.PIPE_CUES[n]
 		if delta< -14 or delta>14: continue

@@ -184,7 +184,7 @@ func acid_screen(sim,camera,motions:Array,intensity:float)->void:
 		root.x+=shake
 		display_roots[seat]=root
 		var shade:=Color.WHITE if seat==d.who else Color.WHITE.lerp(Color(2,2,0.58),power*intensity)
-		Actors.draw_actor(self,roster[f.id],motions[seat].cel,root,lerpf(camera.zoom,1.44,blend)*Actors.FIGHT_SCALE,motions[seat].facing,shade,f.form_ticks>0)
+		Actors.draw_actor(self,roster[f.id],motions[seat].cel,root,lerpf(camera.zoom,1.44,blend)*Actors.FIGHT_SCALE,motions[seat].facing,shade,f.form_ticks>0 or f.dragon)
 	if t>19:
 		toxic_foam(target,t,198,368,77,blend)
 		for i in 50:

@@ -1,4 +1,5 @@
 extends "res://ui/royal_fx.gd"
+const TwinFX=preload("res://ui/twin_fx.gd")
 var poses:=[Motion.new(),Motion.new()]
 var traces:Array=[]
 var cut_art:Dictionary={}
@@ -61,6 +62,12 @@ func tick_dance(sim)->void:
 		traces.clear()
 		impacts.clear()
 		afterimages.clear()
+	if d.get("twins",false):
+		if d.tick==33: sfx(SLASH,-8,0.71)
+		if d.tick==38: sfx(PARRY,-10,0.78)
+		if d.tick in Sim.Twins.CUES:
+			sfx(TwinFX.SFX.twin if d.index==6 else (TwinFX.SFX.fist if d.index%2 else SLASH),-6,1.1)
+		return
 	if d.get("acid",false):
 		if d.tick==14: sfx(ACID_SFX,-4,0.93)
 		if d.tick==126: sfx(HEAVY,-3,0.56)
@@ -89,9 +96,15 @@ func process_combat()->void:
 	var push_in:=0.0
 	if not sim.dance.is_empty():
 		var tick:int=sim.dance.tick
-		var end:int=Sim.ACID_FRAMES if sim.dance.get("acid",false) else (Sim.PIPE_FRAMES if sim.dance.get("pipes",false) else Sim.DANCE_FRAMES)
+		var end:int=Sim.Twins.LENGTH if sim.dance.get("twins",false) else Sim.ACID_FRAMES if sim.dance.get("acid",false) else (Sim.PIPE_FRAMES if sim.dance.get("pipes",false) else Sim.DANCE_FRAMES)
 		push_in=smoothstep(0,17,tick)*smoothstep(end-1,end-21,tick)
 	rig.follow(sim.fighters[0],sim.fighters[1],focus>0 and not dramatic,push_in)
+	if sim.dance.get("twins",false):
+		# Give the airborne pair headroom over high platforms without swapping stages.
+		var feet:float=rig.project(Vector2(0,sim.fighters[sim.dance.victim].y)).y
+		rig.origin.y+=maxf(0,CameraRig.LOW_SPACE-feet)*push_in
+		var victim_x:float=rig.project(Vector2(sim.fighters[sim.dance.victim].x,0)).x
+		rig.origin.x+=(960-victim_x)*push_in*0.85
 	for list in [afterimages,impacts,traces]:
 		for i in range(list.size()-1,-1,-1):
 			list[i].life-=1
@@ -104,16 +117,31 @@ func process_combat()->void:
 			impacts.append({"e":{"type":"step","at":Vector2(f.x,f.y),"dir":f.dir},"life":12,"maxlife":12,"color":GOLD})
 			sfx(HEAVY,-30,1.88 if motion.step_phase==1 else 1.65)
 		hp_lag[f.seat]=move_toward(hp_lag[f.seat],f.hp,6)
-		if (f.dash or absi(f.vx)>=16 or (f.act>=0 and f.age==roster[f.id].moves[f.act].start-1)) and not sim.freeze and sim.frame%2==0:
-			afterimages.append({"id":f.id,"pos":Vector2(f.x,f.y),"form":f.form_ticks>0,"cel":motion.cel,"dir":motion.facing,"life":7})
+		if (f.dash or absi(f.vx)>=16 or (f.act>=0 and f.age==sim.move_of(f).start-1)) and not sim.freeze and sim.frame%2==0:
+			afterimages.append({"id":f.id,"pos":Vector2(f.x,f.y),"form":f.form_ticks>0 or f.dragon,"cel":motion.cel,"dir":motion.facing,"life":7})
 	tick_dance(sim)
 	for e in duel.events:
 		var n:int=e.who
-		var pack=roster[sim.fighters[n].id]
+		var pack=sim.profile(sim.fighters[n])
 		var col:Color=pack.accent
 		var keep:=16
 		match e.type:
+			"heal":
+				keep=39
+				col=Color("82ffba")
+			"palm","inkstep","wings","pounce","impact","slam":
+				var sound={"palm":"ink","inkstep":"ink","wings":"wing","pounce":"fist","impact":"fist","slam":"fist"}[e.type]
+				sfx(TwinFX.SFX[sound],-5)
+				if e.type=="palm":
+					sfx(THUMP,-5,0.78)
+					recoil=6
+				if e.type in ["impact","slam"]:
+					recoil=16
+					fire=2
+					keep=30
+				else: continue
 			"move":
+				if pack.trait=="guoshi" and e.n==21 and not sim.fighters[n].descent: sfx(TwinFX.SFX.twin,-5)
 				move_names[n]=e.tag
 				move_at[n]=duel.serial
 				if pack.trait=="saber" and e.n==21:
@@ -158,7 +186,11 @@ func process_combat()->void:
 			"ignite":
 				continue
 			"swing":
-				var m=pack.moves[e.n]
+				var m=pack.chase if Sim.crossing(sim.fighters[n]) else pack.moves[e.n]
+				if pack.trait=="guoshi":
+					if m.kind=="ink_cut": sfx(PARRY,-9,0.78)
+					if m.kind!="summon": sfx(TwinFX.SFX.fist if sim.fighters[n].dragon else SLASH,-8,1.08+e.n%3*0.08)
+					continue
 				if m.kind in Sim.PROJECTILE_SPEED or m.kind=="release": continue
 				if pack.trait=="shengjun":
 					sfx(THUMP if e.n in [0,1,5,6,8,9,11,16] else WOOD,-7,1.04+0.07*(e.n%5))
@@ -290,7 +322,9 @@ func draw_arena()->void:
 	for r in Sim.LEDGES: platform(r)
 	if not sim.dance.is_empty():
 		draw_set_transform(Vector2.ZERO)
-		if sim.dance.get("acid",false):
+		if sim.dance.get("twins",false):
+			preload("res://ui/twin_duet.gd").render(self,sim,intensity)
+		elif sim.dance.get("acid",false):
 			acid_screen(sim,rig,poses,intensity)
 			if focus>0: cut_in()
 		elif sim.dance.get("pipes",false):
@@ -314,17 +348,25 @@ func draw_arena()->void:
 		if f.defend or f.window or f.mark:
 			var glow:=GOLD if f.window else color
 			draw_arc(pos+Vector2(0,-115),139,-2,2,36,Color(glow,0.67),4,true) if face==1 else draw_arc(pos+Vector2(0,-115),139,PI-2,PI+2,36,Color(glow,0.67),4,true)
+		if f.eye and f.parry:
+			var center:=pos+Vector2(98*face,-175)
+			for side in [-1,1]:
+				draw_arc(center+Vector2(0,28*side),45,-side*PI/2-0.87,-side*PI/2+0.87,16,GOLD,3,true)
+			draw_circle(center,9,IVORY)
+			draw_circle(center,5,Color("d55318"))
+			draw_arc(pos+Vector2(0,-115),147,-PI/2,-PI/2+TAU*f.parry/60,60,Color(GOLD,0.72),3,true)
 		conditions(f,pos,sim.frame,false)
 		if f.roar: tong_aura(f,pos)
 		var mod:=Color.WHITE
 		if f.glow>0: mod=Color(1+0.55*intensity,1-0.3*intensity,1-0.3*intensity)
 		if f.invul: mod.a=0.62
-		if f.down and not pack.sequences.has("hurt"):
+		if f.down and not f.id==5 and not pack.sequences.has("hurt"):
 			world(pos+Vector2(-40*face,-68),-1.21*face)
-			Actors.draw_actor(self,pack,cel,Vector2(0,107),zoom,face,mod,f.form_ticks>0)
+			Actors.draw_actor(self,pack,cel,Vector2(0,107),zoom,face,mod,f.form_ticks>0 or f.dragon)
 			world()
 		else:
-			Actors.draw_actor(self,pack,cel,pos,zoom,face,mod,f.form_ticks>0)
+			Actors.draw_actor(self,pack,cel,pos,zoom,face,mod,f.form_ticks>0 or f.dragon)
+		TwinFX.stage(self,sim,f,pos)
 		if f.act>=0:
 			weapon(f,pack,pos)
 			if f.ground and pack.has("weapon_layer") and f.act==5 and f.age>=pack.moves[5].start:
@@ -390,6 +432,7 @@ func lightning(a:Vector2,b:Vector2,phase:int,weight:float)->void:
 	draw_polyline(bolts,Color("f9ffff"),4*weight,true)
 
 func weapon(f:Dictionary,p:Dictionary,pos:Vector2)->void:
+	if p.trait=="guoshi": return
 	if p.trait in ["shengjun","saber"]:
 		world(pos,0,Vector2(f.dir,1))
 		skill_flare(f,p.moves[f.act])
@@ -400,7 +443,7 @@ func weapon(f:Dictionary,p:Dictionary,pos:Vector2)->void:
 		tong_attack(f,p.moves[f.act])
 		world()
 		return
-	var m=p.moves[f.act]
+	var m=duel.sim.move_of(f)
 	var t:int=f.age-m.start
 	if t<0 or t>=m.active+2: return
 	var tint:Color=p.accent
@@ -408,6 +451,11 @@ func weapon(f:Dictionary,p:Dictionary,pos:Vector2)->void:
 	var dir:=Vector2(face,0)
 	var q:=pos+Vector2(0,-104)
 	var reach:float=m.reach
+	if m.kind=="crossing":
+		var tail=q-dir*(220+29*t)
+		poly([tail,q+Vector2(0,-18),q+dir*210,q+Vector2(0,16)],Color("ffa43a86"))
+		draw_line(tail,q+dir*195,Color("fff4ba"),4,true)
+		return
 	if m.kind in ["shot","bolt","counter"] or (m.kind=="air" and f.act==18):
 		var muzzle=q+Vector2(face*(120 if p.trait=="ammo" else 102),-18)
 		if p.has("weapon_layer") and f.act!=18:
@@ -447,7 +495,7 @@ func cut_in()->void:
 	var band:=PackedVector2Array([Vector2(0,244),Vector2(1920,167),Vector2(1920,559),Vector2(0,636)])
 	var caster=duel.sim.fighters[focus_who]
 	if caster.id>=3:
-		var art_id:int=5 if caster.id==4 else 3
+		var art_id:int=7 if caster.id==5 else (5 if caster.id==4 else 3)
 		if not cut_art.has(art_id): cut_art[art_id]=load("res://art/dossiers/%d.png"%art_id)
 		var portrait:Texture2D=cut_art[art_id]
 		var uv:=PackedVector2Array()
@@ -487,6 +535,22 @@ func burst(item:Dictionary)->void:
 	if e.type in ["hit","block","parry","finish","detonate","escape","wall","warp"]:
 		var count:=29 if e.type in ["parry","finish"] else 12
 		var size_factor:=1.8 if count>15 else 1.0
+		if e.type=="parry" and e.tag=="预知眼" and u<0.76:
+			var strength:=smoothstep(0.76,0.42,u)
+			var eye_at:=p-Vector2(0,163)
+			world(eye_at)
+			for side in [-1,1]:
+				var rim=PackedVector2Array()
+				for j in 31:
+					var t:=j/30.0
+					rim.append(Vector2((t-0.5)*(232+u*140),side*sin(t*PI)*(41-34*u)))
+				draw_polyline(rim,Color(INK,strength),10,true)
+				draw_polyline(rim,Color(GOLD,strength),4,true)
+			draw_circle(Vector2.ZERO,32*strength,Color(INK,strength))
+			draw_arc(Vector2.ZERO,28*strength,0,TAU,50,Color("ffb143",strength),4,true)
+			draw_arc(Vector2.ZERO,17*strength,0,TAU,50,Color("ed4021",strength),10,true)
+			draw_circle(Vector2(6,-9),6*strength,Color(IVORY,strength))
+			world()
 		if e.type=="parry":
 			var fade:float=maxf(0,1.0-u*2.9)
 			for angle in [-0.29,1.12]:
@@ -507,11 +571,15 @@ func burst(item:Dictionary)->void:
 		world()
 		draw_circle(p,16*(1-u),Color(IVORY,1-u))
 	var projected:Vector2=rig.project(p)
-	if e.type in ["hit","toxin"]:
+	if e.type=="heal":
+		draw_set_transform(Vector2.ZERO)
+		label("+%d"%e.n,clampf(projected.x-85,70,1850),maxf(223,projected.y-158-77*u),34,Color("89ffc0",1-u),true,true)
+		world()
+	elif e.type in ["hit","toxin","block"]:
 		draw_set_transform(Vector2.ZERO)
 		label(str(e.n),clampf(projected.x+70,56,1860),maxf(217,projected.y-100-93*u),42,Color(VITRIOL if e.type=="toxin" else IVORY,1-u),true,true)
 		world()
-	elif e.tag!="" and e.type!="finish":
+	elif e.tag!="" and e.type not in ["finish","slam"]:
 		draw_set_transform(Vector2.ZERO)
 		var x:=clampf(projected.x,205,1712)
 		var centered:bool=e.type in ["parry","break","escape","finish"]
@@ -525,6 +593,11 @@ func burst(item:Dictionary)->void:
 
 func hud()->void:
 	var sim=duel.sim
+	var show_lab:bool=duel.mode==Match.LAB and not focus and sim.dance.is_empty()
+	if show_lab:
+		# Leave room for launchers and avoid drawing the action name under the panel.
+		var top_y:=mini(sim.fighters[0].y,sim.fighters[1].y)-CameraRig.MARKER_HEIGHT
+		show_lab=rig.project(Vector2(0,top_y)).y>=381
 	for side in 2:
 		var f=sim.fighters[side]
 		var p=roster[f.id]
@@ -549,7 +622,8 @@ func hud()->void:
 				plate(Rect2(x+(702-length if side else 0),89,length,28),col,minf(6,length*0.4))
 		for i in range(1,10):
 			line(x+70*i+4,89,x+70*i,117,Color("1419298c"),2)
-		label("%d / %d"%[f.hp,p.stats.hp],cx,113,23,IVORY,true,true)
+		if sim.immortal(f): label("∞",cx,115,35,INK,true)
+		else: label("%d / %d"%[f.hp,p.stats.hp],cx,113,23,IVORY,true,true)
 		var g:float=f.guard*5.8
 		box(Rect2(x+60,133,580,8),Color("443936"))
 		box(Rect2(x+60+(580-g if side else 0),133,g,8),GOLD)
@@ -566,7 +640,22 @@ func hud()->void:
 			if amount>=157: line(left_edge+7,999,left_edge+156,999,IVORY,3)
 		var rx:=x+599 if not side else x+93
 		var res: String
-		if p.ammo:
+		if p.trait=="guoshi":
+			if f.dragon:
+				res="%s  攻+%d%%"%[Sim.Twins.BLOOD_NAMES[Sim.Twins.blood_rank(f)-1],Sim.Twins.blood_bonus(f)]
+			else:
+				res="通灵 %.1fs"%(f.summon_cd/60.0) if f.summon_cd else "通灵"
+			var state:String="扑进" if f.dragon else "墨步"
+			state+=" %.1fs"%(f.spec_cd/60.0) if f.spec_cd else " 就绪"
+			if f.dragon_defense: state+="    防+10%% %.1fs"%(f.dragon_defense/60.0)
+			if f.chase: state+="    J 横斩 %.1fs"%(f.chase/60.0)
+			elif sim.ultimate_ready(f): state+="    "+("合击" if f.dragon else "降临")
+			label(state,x+(300 if side else 437),72,21,gauge,true)
+		elif p.ammo:
+			var eye:String="预知眼  %.1fs"%(f.eye_cd/60.0) if f.eye_cd else ("预知中" if f.parry and f.eye else "预知眼  自动")
+			if f.reads: eye+="  攻+%d%%"%(f.reads*7)
+			if f.chase: eye+="  追斩 %.1fs"%(f.chase/60.0)
+			label(eye,x+(282 if side else 438),72,17 if eye.length()>19 else 20,gauge,true)
 			res="弹药   %d / %d"%[f.ammo,p.ammo]
 		elif p.trait=="roar":
 			res="战吼   就绪"
@@ -583,8 +672,10 @@ func hud()->void:
 		elif f.boost: res="增伤 %.1fs"%(f.boost/60.0)
 		elif f.trail: res="追击 %.1fs"%(f.trail/60.0)
 		else: res="雷印   "+("就绪" if f.mark else "未附着")
-		label(res,rx,1018,24,gauge,true)
+		label(res,rx,1018,21 if f.dragon else 24,gauge,true)
 		var ailments:=PackedStringArray()
+		if f.bound: ailments.append("眩晕 %.1fs   横斩可防反"%(f.stun/60.0))
+		if sim.armored(f): ailments.append("霸体")
 		if f.poison: ailments.append("中毒 ×%d   %.1fs   攻击 −10%%"%[f.stacks,f.poison/60.0])
 		if f.seal: ailments.append("封印 %.1fs"%(f.seal/60.0))
 		elif f.immune_seal: ailments.append("封印免疫 %.1fs"%(f.immune_seal/60.0))
@@ -592,34 +683,39 @@ func hud()->void:
 		if not ailments.is_empty():
 			plate(Rect2(x-6,916,708,45),Color("07141af4"))
 			label("   /   ".join(ailments),x+346,947,23,VITRIOL if f.poison else IVORY,true)
-		if duel.serial-move_at[side]<61 and not focus and sim.dance.is_empty():
-			label(move_names[side],x+135 if not side else x+577,230,32,IVORY,true)
+		if not show_lab and duel.serial-move_at[side]<61 and not focus and sim.dance.is_empty():
+			label(move_names[side],x+135+(130 if move_names[side].length()>16 else 0) if not side else x+577-(130 if move_names[side].length()>16 else 0),230,23 if move_names[side].length()>16 else 32,IVORY,true)
 		if duel.last_combo[side]>1 and duel.combo_until[side]>duel.serial and not focus and sim.dance.is_empty():
 			var count:=x+103 if not side else x+600
 			label("%d 连击"%duel.last_combo[side],count,311,48,GOLD,true)
 	plate(Rect2(853,25,222,140),Color("120f19f7"),14)
-	var clock_text:="∞" if duel.mode==Match.LAB else str(ceili(sim.left/60.0))
-	label(clock_text,960,109,72,GOLD if sim.left>600 else Color("ff6153"),true)
-	label("第 %d 回合"%duel.round_no if duel.mode!=Match.LAB else "训练",960,146,20,IVORY,true)
-	var mode_name=Match.TIERS[duel.tier] if duel.mode==Match.SOLO else ["","训练","双人","回放"][duel.mode]
+	var clock_text:=Sim.Endless.clock(sim.elapsed) if sim.endless else ("∞" if duel.mode==Match.LAB else str(ceili(sim.left/60.0)))
+	label(clock_text,960,109,45 if sim.endless else 72,GOLD if sim.left>600 else Color("ff6153"),true)
+	if sim.endless:
+		label("无尽    LV.%02d"%(1+Sim.Endless.level(sim.elapsed)),960,146,21,GOLD,true)
+		plate(Rect2(735,174,450,51),Color("0b121ced"))
+		label("得分  %d    /    操作  %d"%[Sim.Endless.points(sim.score[0]),sim.score[0].tech],960,210,25,IVORY,true)
+	else: label("第 %d 回合"%duel.round_no if duel.mode!=Match.LAB else "训练",960,146,20,IVORY,true)
+	var mode_name=Match.TIERS[duel.tier] if duel.mode==Match.SOLO else ["","训练","双人","回放","无尽"][duel.mode]
 	plate(Rect2(820,969,280,79),Color("060c15e8"))
-	label(mode_name+"   /   Esc 暂停",960,1008,22,IVORY,true)
-	if duel.mode!=Match.REPLAY: label("Tab  招式表",960,1036,19,GOLD,true)
+	if OS.has_feature("web") and data.touch.enabled:
+		label("暂停  /  "+mode_name,960,1020,29,GOLD,true)
+	else:
+		label(mode_name+"   /   Esc 暂停",960,1008,22,IVORY,true)
+		if duel.mode!=Match.REPLAY: label("Tab  招式表",960,1036,19,GOLD,true)
 	hot("pause",Rect2(821,959,279,93))
-	if duel.mode==Match.LAB and not focus and sim.dance.is_empty():
+	if show_lab:
 		var d=sim.fighters[1]
 		var f=sim.fighters[0]
-		if rig.project(Vector2(0,mini(d.y,f.y)-CameraRig.MARKER_HEIGHT)).y<381:
-			# Free the upper playfield during launchers and double jumps.
-			return
 		var state="录制 2P   %d / 600"%duel.tape.size() if duel.recording else Match.DUMMIES[duel.dummy]
 		var action:String="待机"
 		if f.act>=0:
-			var m=roster[f.id].moves[f.act]
+			var m=sim.move_of(f)
 			action=m.name+"  F%d / %d"%[f.age+1,m.start+m.active+m.end]
 		box(Rect2(405,192,1110,107),Color("070f19ec"))
 		label("假人   %s      单击 %d     连段 %d     最高 %d     %s"%[state,sim.last_hit,d.combo_dmg,sim.best_string,action],960,232,23,IVORY,true)
 		var meter:="自然" if sim.training_power<0 else "%d 格"%(sim.training_power/100)
+		if sim.fighters[0].id==5: label("F9  残血 / 复原",520,338,21,GOLD,true)
 		label("F1 假人   F2 判定   F3 复位   F4 录制   F5 循环   F6 %s   F7 单帧   F8 能量 %s   Tab 招式"%[("继续" if duel.paused_lab else "暂停"),meter],960,275,20,GOLD,true)
 		if not duel.history.is_empty():
 			plate(Rect2(635,308,650,48),Color("111827bf"))
@@ -628,6 +724,7 @@ func hud()->void:
 func round_banner()->void:
 	var title:=("第 %d 回合"%duel.round_no) if duel.intro>31 else "开 战"
 	var sub:="P I E R    0 7"
+	if duel.sim.endless and duel.intro>31: title="无 尽 挑 战"
 	if duel.outro:
 		var winner:int=duel.sim.result
 		title="平 局" if winner==2 else roster[duel.ids[winner]].title+"   胜"

@@ -33,6 +33,9 @@ static func _texture(source: Texture2D, alpha_floor: int) -> Texture2D:
 	return textures[cache_key]
 
 static func draw_actor(surface: CanvasItem, pack: Dictionary, cel: int, at: Vector2, zoom: float, facing: int = 1, tint: Color = Color.WHITE, transformed: bool = false) -> void:
+	if pack.get("trait","")=="guoshi":
+		preload("res://ui/twin_motion.gd").draw(surface,cel,at,zoom,facing,tint,transformed)
+		return
 	if pack.get("trait","") in ["saber","shengjun"]:
 		# The baked atlas has identical grip and sole anchors in both forms.
 		# Each ghost passes its recorded form, never the live fighter's.

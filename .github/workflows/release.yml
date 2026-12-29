@@ -1,0 +1,117 @@
+name: Windows and Pages release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '正式版本号，例如 0.7.0'
+        required: true
+        type: string
+      publish:
+        description: '确认同步发布该提交的源码、Windows 离线版与网页版'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    if: inputs.publish && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check source version and reject old or development builds
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fx "config/version=\"$VERSION\"" game/project.godot
+          latest=$(git tag -l | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          if [[ -n "$latest" ]]; then
+            [[ "$latest" != "v$VERSION" ]]
+            [[ "$(printf '%s\n' "$latest" "v$VERSION" | sort -V | tail -1)" == "v$VERSION" ]]
+          fi
+      - name: Install verified Godot 4.8 templates
+        run: |
+          url=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+          cd "$RUNNER_TEMP"
+          for file in Godot_v4.8-stable_{linux.x86_64.zip,export_templates.tpz}; do
+            curl --retry 3 -fsSLO "$url/$file"
+          done
+          sha512sum -c <<'HASHES'
+          1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307  Godot_v4.8-stable_export_templates.tpz
+          3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b  Godot_v4.8-stable_linux.x86_64.zip
+          HASHES
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip
+          install -m 755 Godot_v4.8-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          mkdir -p "$GITHUB_WORKSPACE/.tools/godot-4.8" "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -j Godot_v4.8-stable_export_templates.tpz templates/windows_release_x86_64.exe -d "$GITHUB_WORKSPACE/.tools/godot-4.8"
+          unzip -j Godot_v4.8-stable_export_templates.tpz templates/web_nothreads_release.zip -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+      - name: Test and export both targets from this checkout
+        run: |
+          mkdir -p builds/qa builds/web builds/release
+          godot --headless --path game --import
+          for suite in twins_test twins_ui passives07 mechanics07 menu07 mechanics06 combat_test menu06 keys_051 voice_test skybridge_test tong_test ui_run; do
+            timeout 180 godot --headless --path game --script "res://tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
+            ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/$suite.log" || exit 1
+          done
+          godot --headless --path game --export-release Windows ../builds/release/The-ANGER-OF-ZHICHENG.exe
+          godot --headless --path game --export-release Web ../builds/web/index.html
+          for file in builds/web/index.{html,wasm,js,pck} builds/release/*.exe; do test -s "$file"; done
+          test "$(du -sb builds/web | cut -f1)" -lt 1000000000
+          cp docs/release-notes.md builds/release/
+          cd builds/release
+          sha256sum *.exe > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: builds/release/
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: builds/web
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: release
+      - name: Stage release at the tested source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "The ANGER OF ZHICHENG v$VERSION" --notes-file release-notes.md *.exe SHA256SUMS.txt
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Publish Windows build and source tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SITE: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          printf '[在线游玩](%s) · [Windows 离线版](https://github.com/%s/releases/download/v%s/The-ANGER-OF-ZHICHENG.exe) · [对应源码](https://github.com/%s/tree/%s) · [更新记录](https://github.com/%s/blob/%s/CHANGELOG.md)\n\n' "$SITE" "$GITHUB_REPOSITORY" "$VERSION" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > notes.md
+          cat release/release-notes.md >> notes.md
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes.md --draft=false --latest

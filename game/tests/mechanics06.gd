@@ -14,17 +14,17 @@ func _initialize()->void:
 	quit(int(failed>0))
 
 func kit()->void:
-	check(packs.size()==5,"five profiles")
+	check(packs.size()==6,"six profiles")
 	for i in packs.size():
 		var p=packs[i]
-		var s=fight(i,1)
+		var s=fight(i,4)
 		var f=s.fighters[0]
 		check(f.hp==p.stats.hp and f.power==(300 if i==4 else 100),"initial stats")
 		for skill in [p.passive,p.special,p.ultimate]:
 			check(skill.name and skill.desc,"skill metadata")
 		for j in p.moves.size():
 			var m=p.moves[j]
-			check(m.ratio is float and not m.has("damage") and m.cost==(100 if j==19 else (300 if j==21 else 0)),"scalar cost and damage")
+			check(m.ratio is float and not m.has("damage") and m.cost==(100 if j==19 else ((200 if i==5 else 300) if j==21 else 0)),"scalar cost and damage")
 		f.power=299
 		s.step(ULT,0)
 		check(f.power==299 and f.act<0,"full meter required")
@@ -58,25 +58,25 @@ func links()->void:
 	a.poison=240
 	a.stacks=1
 	a.toxin_due=60
-	check(is_equal_approx(s.scaled(a,d,1.0),108*1.15*0.9*100/105),"poison multiplies attack buff")
+	check(is_equal_approx(s.scaled(a,d,1.0),195*1.15*0.9*100/130),"poison multiplies attack buff")
 	advance(s,360)
 	check(not a.boost,"boost expires")
-	s=fight(2,1)
+	s=fight(2,4)
 	a=s.fighters[0]
 	d=s.fighters[1]
 	a.roar=360
 	at_hit(s,B.J)
 	at_hit(s,B.J)
 	at_hit(s,B.J)
-	check(d.link_used and s.last_hit==roundi(47*1.15*1.12*0.84),"one fist to ruler bonus, multiplied by roar")
+	check(d.link_used and s.last_hit==roundi(165*0.47*1.15*1.12*0.84),"one fist to ruler bonus, multiplied by roar")
 	s.strike(a,d,0)
 	s.strike(a,d,2)
-	check(s.last_hit==roundi(47*1.12*0.68),"no repeated link")
+	check(s.last_hit==roundi(165*0.47*1.12*0.68),"no repeated link")
 	s.clear_combo(d)
 	check(not d.link_used and d.received==-1,"link reset")
 
 func toxin()->void:
-	var s=fight(3,1)
+	var s=fight(3,4)
 	var a=s.fighters[0]
 	var d=s.fighters[1]
 	at_hit(s,B.J)
@@ -84,21 +84,21 @@ func toxin()->void:
 	advance(s,48)
 	for i in 4: s.strike(a,d,0)
 	check(d.poison==240 and d.toxin_due==12 and d.stacks==3,"refresh keeps tick, stacks capped")
-	check(is_equal_approx(s.scaled(d,a,1.0),90.0),"single outgoing debuff")
+	check(is_equal_approx(s.scaled(d,a,1.0),140.0*90/130),"single outgoing debuff")
 	var hp:int=d.hp
 	var power:int=a.power
 	var combo:int=d.combo
 	advance(s,s.freeze+12)
-	check(d.hp==hp-14 and d.stun==12 and d.combo==combo and a.power==power,"independent tick, no stun, meter or combo")
+	check(d.hp==hp-19 and d.stun==12 and d.combo==combo and a.power==power,"independent tick, no stun, meter or combo")
 	advance(s,228)
-	check(not d.poison and not d.stacks and d.hp==hp-56,"four toxic ticks, then expire")
-	check(s.score[0].damage==1000-d.hp and s.score[1].taken==s.score[0].damage,"toxin scored")
+	check(not d.poison and not d.stacks and d.hp==hp-76,"four toxic ticks, then expire")
+	check(s.score[0].damage==2600-d.hp and s.score[1].taken==s.score[0].damage,"toxin scored")
 	s.strike(a,d,0)
 	d.hp=1
 	advance(s,67)
 	check(s.result==0 and d.hp==0,"toxin can KO")
 	for prep in [false,true]:
-		var chalk=fight(3,1,0,950)
+		var chalk=fight(3,4,0,950)
 		if prep:
 			chalk.step(B.SPEC,0)
 			advance(chalk,20)
@@ -108,7 +108,7 @@ func toxin()->void:
 		check(bool(chalk.score[0].hits)==prep and not chalk.fighters[0].prepared,"prepared range spent once")
 
 func seal()->void:
-	var s=fight(3,1)
+	var s=fight(3,4)
 	var a=s.fighters[0]
 	var d=s.fighters[1]
 	check(at_hit(s,B.I)==19 and a.power==0 and d.seal==150 and d.stun==150,"one bar seal")
@@ -136,7 +136,7 @@ func seal()->void:
 	check(not d.seal and d.invul and d.immune_seal,"combo cap frees victim")
 	for cmd in [B.I,ULT]:
 		for defense in [B.O,B.K,B.L,0]:
-			var test=fight(3,1)
+			var test=fight(3,4)
 			test.fighters[0].power=300
 			for tick in 65:
 				var key:int=defense if defense==B.O or tick==(18 if defense==B.K else 23) else 0
@@ -145,7 +145,7 @@ func seal()->void:
 			check(not test.score[0].hits and not test.fighters[1].poison and test.dance.is_empty(),"defended projectile %s %s"%[cmd,defense])
 
 func acid()->void:
-	var s=fight(3,1,200,910)
+	var s=fight(3,4,200,910)
 	s.fighters[0].power=300
 	s.step(ULT,0)
 	advance(s,25)
@@ -157,7 +157,7 @@ func acid()->void:
 		for e in s.events:
 			if e.type in ["flurry","hit"]: cues.append(s.dance.tick)
 	var after=s.snapshot()
-	check(cues==Sim.ACID_CUES and s.score[0].damage==294 and s.score[0].hits==1,"acid split including cumulative rounding")
+	check(cues==Sim.ACID_CUES and s.score[0].damage==410 and s.score[0].hits==1,"acid split including cumulative rounding")
 	check(s.fighters[1].poison==240 and s.fighters[1].stacks==3 and s.dance.is_empty(),"acid fully stacks and pauses timers")
 	s.restore(snap)
 	advance(s,151)
@@ -165,34 +165,34 @@ func acid()->void:
 
 func royal()->void:
 	for power in [100,199,200,299,300]:
-		var s=fight(4,1,0,1300)
+		var s=fight(4,4,0,1300)
 		var a=s.fighters[0]
 		a.power=power
 		s.step(B.I,0)
 		check(a.pre_power==power and a.power==power-100,"Excalibur snapshot")
 		a.power=0
 		advance(s,48)
-		check(s.score[0].damage==[130,165,200][power/100-1],"Excalibur range and tier")
-	var duel=fight(4,1)
+		check(s.score[0].damage==[140,203,259][power/100-1],"Excalibur range and tier")
+	var duel=fight(4,4)
 	var f=duel.fighters[0]
 	duel.step(ULT,0)
 	advance(duel,29)
 	check(not f.form_ticks and not f.power,"transform startup")
 	duel.step(0,0)
-	check(f.form_ticks==1500 and duel.stats(f).atk==135 and duel.stats(f).def==115,"transformed stats")
+	check(f.form_ticks==1200 and duel.stats(f).atk==189 and duel.stats(f).def==115,"transformed stats")
 	var snap=duel.snapshot()
-	advance(duel,1500)
-	check(not f.form_ticks and duel.stats(f).atk==100 and duel.stats(f).def==100,"revert at 25s")
+	advance(duel,1200)
+	check(not f.form_ticks and duel.stats(f).atk==140 and duel.stats(f).def==100,"revert at 20s")
 	duel.restore(snap)
 	advance(duel,24)
 	f=duel.fighters[0]
 	at_hit(duel,B.J)
-	check(f.power==38 and duel.score[0].damage==43,"royal active meter gain")
-	var sprint=fight(4,1,0,1110)
+	check(f.power==42 and duel.score[0].damage==60,"royal active meter gain")
+	var sprint=fight(4,4,0,1110)
 	sprint.step(B.SPEC,0)
 	check(sprint.fighters[0].dash>0 and sprint.fighters[0].spec_cd==300,"wind step")
 	for dodge in [false,true]:
-		var s=fight(4,1,200,910)
+		var s=fight(4,4,200,910)
 		var a=s.fighters[0]
 		var d=s.fighters[1]
 		a.form_ticks=900
@@ -216,26 +216,29 @@ func royal()->void:
 				d=s.fighters[1]
 		check(emissions==[0,1,2,3,4,5] and not a.power and a.form_ticks==900+360-(Sim.CLOCK-s.left),"six waves and six second extension")
 		if dodge:
-			check(hit_count<6 and s.score[0].damage<378,"independent jumps")
+			check(hit_count<6 and s.score[0].damage<529,"independent jumps")
 		else:
-			check(hit_count==6 and not s.score[1].parry and d.guard==100 and s.score[0].damage==378,"unblockable six waves")
+			check(hit_count==6 and not s.score[1].parry and d.guard==100 and s.score[0].damage==529,"unblockable six waves")
 			check(s.score[0].casts==1 and s.score[0].hits==1 and s.score[0].best==6,"barrage counted once")
 
 func duels()->void:
 	for i in packs.size():
 		for j in packs.size():
-			var a=Brain.new(0,(i+j)%3,13+i)
-			var b=Brain.new(1,(i+j+1)%3,71+j)
+			var a=Brain.new(0,(i+j)%4,13+i)
+			var b=Brain.new(1,(i+j+1)%4,71+j)
 			var s=Sim.new(packs,i,j)
 			var tape:=[]
+			var healed:=[0,0]
 			for t in 10000:
 				if s.result>=0: break
 				var input:=Vector2i(a.sample(s),b.sample(s))
 				tape.append(input)
 				s.step(input.x,input.y)
+				for e in s.events:
+					if e.type=="heal": healed[e.who]+=e.n
 			check(s.result>=0 and s.score[0].damage+s.score[1].damage>0,"AI bout %d/%d"%[i,j])
 			for seat in 2:
-				check(s.score[seat].damage==packs[s.fighters[1-seat].id].stats.hp-s.fighters[1-seat].hp,"scoring %d/%d"%[i,j])
+				check(s.score[seat].damage==packs[s.fighters[1-seat].id].stats.hp+healed[1-seat]-s.fighters[1-seat].hp,"scoring %d/%d"%[i,j])
 				check(s.score[seat].hits<=s.score[seat].casts,"accuracy")
 			var replay=Sim.new(packs,i,j)
 			for input in tape: replay.step(input.x,input.y)

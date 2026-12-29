@@ -1,6 +1,6 @@
 extends RefCounted
 const PACKS=[preload("res://characters/volt.gd").PROFILE,preload("res://characters/brass.gd").PROFILE,preload("res://characters/tong.gd").PROFILE,
-	preload("res://characters/shengjun.gd").PROFILE,preload("res://characters/saber.gd").PROFILE]
+	preload("res://characters/shengjun.gd").PROFILE,preload("res://characters/saber.gd").PROFILE,preload("res://characters/guoshi.gd").PROFILE]
 # Command, attack multiplier, startup, active, recovery, reach, push speed, launch, step, shape, animation cel.
 const BASE=[
 	["J",0.32,6,4,14,168,4,0,5,"cut",13],
@@ -76,7 +76,18 @@ static func build(packs:Array=PACKS)->Array:
 				move.effect="mark"
 			if i in pack.get("overrides",{}):
 				move.merge(pack.overrides[i],true)
+			# Apply form scaling once so the command list and simulation share the same ratios.
+			if pack.has("move_multiplier"):
+				move.ratio=snappedf(move.ratio*pack.move_multiplier,0.001)
 			assert(move.ratio>=0.0 and not move.has("damage"))
 			pack.moves.append(move)
+		if pack.trait=="ammo":
+			pack.chase=pack.moves[6].merged({"name":"越界横断","ratio":1.15,"start":5,"active":8,"end":16,"reach":318,"push":-18,"lift":0,"step":40,"kind":"crossing"},true)
+		if pack.trait=="guoshi" and pack.has("alternate"):
+			pack.chase=pack.moves[6].merged({"name":"瞬身横斩","ratio":1.70,"start":12,"active":5,"end":14,"reach":292,"push":12,"lift":-8,"step":0,"kind":"ink_cut","cmd":"通灵命中 → J"},true)
+		if pack.has("alternate"):
+			var alt:Dictionary=profile.merged(profile.alternate,true)
+			alt.erase("alternate")
+			pack.dragon=build([alt])[0]
 		result.append(pack)
 	return result
