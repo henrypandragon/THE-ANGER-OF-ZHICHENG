@@ -10,6 +10,7 @@ func run():
 	root.add_child(app)
 	app.pointer("row1")
 	var lobby=app.lobby
+	lobby.action(app,"custom")
 	lobby.url.text="ws://127.0.0.1:1"
 	lobby.code.text="123456"
 	lobby.action(app,"join")

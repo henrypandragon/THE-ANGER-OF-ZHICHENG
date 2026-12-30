@@ -1,5 +1,7 @@
 extends RefCounted
 # One room per client. Only SDP and ICE use WebSocket. Gameplay always uses DTLS.
+const Cloud=preload("res://net/peer_cloud.gd")
+var cloud:Cloud
 signal message(data:PackedByteArray)
 signal connected
 var ws:WebSocketPeer
@@ -21,6 +23,13 @@ var deadline:=0
 var next_ping:=0
 var received:=0
 
+func quick(join_code:String="",servers:Array=[])->void:
+	var clean:=Cloud.normalize(join_code)
+	if join_code!="" and clean=="":
+		stop("请核对六位房间码")
+		return
+	open(Cloud.URL,clean,servers+Cloud.STUN)
+
 func open(url:String,join_code:String="",servers:Array=[])->void:
 	stop()
 	endpoint=url.strip_edges()
@@ -29,6 +38,9 @@ func open(url:String,join_code:String="",servers:Array=[])->void:
 	ice=servers
 	token=""
 	pending=true
+	if endpoint==Cloud.URL:
+		cloud=Cloud.new()
+		cloud.configure(self)
 	status="正在联系房间服务…"
 	deadline=Time.get_ticks_msec()+15000
 	dial()
@@ -37,7 +49,7 @@ func dial()->void:
 	ws=WebSocketPeer.new()
 	sent=false
 	retry=0
-	if not (endpoint.begins_with("ws://") or endpoint.begins_with("wss://")) or ws.connect_to_url(endpoint)!=OK:
+	if not (endpoint.begins_with("ws://") or endpoint.begins_with("wss://")) or ws.connect_to_url(cloud.address() if cloud else endpoint)!=OK:
 		stop("无法连接，请检查 ws 或 wss 地址")
 
 func drop_peer()->void:
@@ -50,11 +62,14 @@ func drop_peer()->void:
 	live=false
 
 func stop(reason:String="")->void:
+	if cloud and live and channel:
+		channel.put_packet(PackedByteArray([254]))
 	if ws:
-		tell({"op":"leave"})
+		if not cloud: tell({"op":"leave"})
 		ws.poll()
 		ws.close()
 	ws=null
+	cloud=null
 	pending=false
 	deadline=0
 	retry=0
@@ -62,7 +77,9 @@ func stop(reason:String="")->void:
 	drop_peer()
 
 func tell(d:Dictionary)->void:
-	if ws and ws.get_ready_state()==WebSocketPeer.STATE_OPEN: ws.send_text(JSON.stringify(d))
+	if ws and ws.get_ready_state()==WebSocketPeer.STATE_OPEN:
+		if cloud: cloud.send(ws,d)
+		else: ws.send_text(JSON.stringify(d))
 
 func description(kind:String,sdp:String)->void:
 	if not pc: return
@@ -87,7 +104,7 @@ func link()->void:
 	channel.write_mode=WebRTCDataChannel.WRITE_MODE_BINARY
 	status="双方已到齐，正在建立直连…"
 	if not deadline: deadline=Time.get_ticks_msec()+15000
-	if seat==0 and pc.create_offer()!=OK: stop("直连邀请失败")
+	if seat==(1 if cloud else 0) and pc.create_offer()!=OK: stop("直连邀请失败")
 
 func handle(d:Dictionary)->void:
 	match d.get("op",""):
@@ -96,12 +113,12 @@ func handle(d:Dictionary)->void:
 			token=str(d.get("key",""))
 			if not token or code.length()!=6: stop("房间协议错误")
 			elif seat==1: status="已加入房间，正在连接房主…"
-			elif seat==0 and status.begins_with("正在联系"):
+			elif seat==0 and (cloud or status.begins_with("正在联系")):
 				status="等待好友输入房间码"
 				deadline=0
 		"connect": link()
 		"offer","answer":
-			if not pc or (d.op=="offer")!=(seat==1) or not d.get("sdp") is String: return
+			if not pc or (d.op=="offer")!=(seat==(0 if cloud else 1)) or not d.get("sdp") is String: return
 			if pc.set_remote_description(d.op,d.sdp)!=OK:
 				stop("协商失败，请重新创建房间")
 				return
@@ -138,31 +155,45 @@ func reconnect()->void:
 	retry=now+850
 	status="连接中断，正在重连"
 
+func poll_signal(now:int)->void:
+	ws.poll()
+	if ws.get_ready_state()==WebSocketPeer.STATE_CLOSED:
+		if cloud and live:
+			# Once connected, signalling downtime must not stop an active fight.
+			ws=null
+		elif token: reconnect()
+		else: stop("公共配对连接失败，请重试或改用局域网" if cloud else "房间服务未连接，请检查地址与服务状态")
+		return
+	if ws.get_ready_state()!=WebSocketPeer.STATE_OPEN: return
+	if cloud: cloud.maintain(ws,now)
+	elif not sent:
+		sent=true
+		tell({"op":"resume" if token else ("create" if not seat else "join"),"version":ProjectSettings.get_setting("application/config/version"),"code":code,"key":token})
+	for i in 96:
+		if not ws or ws.get_available_packet_count()==0: break
+		var raw:=ws.get_packet()
+		if raw.size()>65536: continue
+		var packet=JSON.parse_string(raw.get_string_from_utf8())
+		if packet is Dictionary:
+			if cloud: cloud.receive(self,packet)
+			else: handle(packet)
+
 func poll()->void:
 	if not pending: return
 	var now:=Time.get_ticks_msec()
 	if deadline and now>=deadline:
-		stop("连接超时。请检查房间服务、网络及中继配置")
+		stop(cloud.timeout(self) if cloud else "连接超时。请检查房间服务、网络及中继配置")
 		return
 	if retry and now>=retry: dial()
-	if not ws: return
-	ws.poll()
-	if ws.get_ready_state()==WebSocketPeer.STATE_CLOSED:
-		if token: reconnect()
-		else: stop("房间服务未连接，请检查地址与服务状态")
-		return
-	if ws.get_ready_state()==WebSocketPeer.STATE_OPEN and not sent:
-		sent=true
-		tell({"op":"resume" if token else ("create" if not seat else "join"),"version":ProjectSettings.get_setting("application/config/version"),"code":code,"key":token})
-	while ws and ws.get_available_packet_count():
-		var packet=JSON.parse_string(ws.get_packet().get_string_from_utf8())
-		if packet is Dictionary: handle(packet)
+	if ws: poll_signal(now)
+	if not pending: return
 	if not pc: return
 	pc.poll()
 	if not channel: return
 	if channel.get_ready_state()==WebRTCDataChannel.STATE_OPEN:
 		if not live:
 			live=true
+			if cloud: cloud.paired=true
 			status="已直连"
 			received=now
 			next_ping=now
@@ -175,6 +206,9 @@ func poll()->void:
 				stop("数据包过大")
 				return
 			received=now
+			if cloud and raw.size()==1 and raw[0]==254:
+				stop("好友已离开，房间已关闭")
+				return
 			if raw.size()>1: message.emit(raw)
 		if now>=next_ping:
 			next_ping=now+1000

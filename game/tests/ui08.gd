@@ -14,6 +14,7 @@ func run():
 	key(KEY_ESCAPE)
 	app.pointer("row1")
 	await snap("lobby")
+	app.lobby.action(app,"custom")
 	app.lobby.url.text="ws://127.0.0.1:8787"
 	app.lobby.action(app,"create")
 	for i in 20: await process_frame

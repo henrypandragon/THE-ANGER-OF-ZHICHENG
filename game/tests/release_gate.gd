@@ -28,7 +28,7 @@ func run()->void:
 	lobby.action(app,"create")
 	expect(not lobby.net.room.pending,"checking blocks host")
 	gate.decide(Gate.read_tag(200,stable))
-	expect(gate.state==Gate.DIFFERENT and not lobby.url.visible,"prompt")
+	expect(gate.state==Gate.DIFFERENT and not lobby.url.visible and not lobby.code.visible,"prompt")
 	lobby.code.text="ABC123"
 	lobby.action(app,"join")
 	expect(not lobby.net.room.pending,"blocked guest")
@@ -38,7 +38,7 @@ func run()->void:
 	expect(gate.state==Gate.FAILED and not lobby.net.room.pending,"fail closed")
 	await snap("failed")
 	gate.decide("v"+str(ProjectSettings.get_setting("application/config/version")))
-	expect(gate.state==Gate.CURRENT and lobby.url.visible,"current allowed")
+	expect(gate.state==Gate.CURRENT and lobby.code.visible and not lobby.url.visible,"current allowed")
 	if OS.get_cmdline_user_args().has("live"):
 		lobby.verify(app)
 		await gate.finished

@@ -16,6 +16,11 @@ var result:=""
 var leave_at:=0
 var open:=false
 var settings:=ConfigFile.new()
+const Cloud=preload("res://net/peer_cloud.gd")
+const HELP="https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/blob/v0.8.2/docs/online.md"
+const SITE="https://henrypandragon.github.io/THE-ANGER-OF-ZHICHENG/"
+var quick:=true
+var invitation:=""
 const FILE="user://friend-room.cfg"
 
 func install(page)->void:
@@ -24,23 +29,41 @@ func install(page)->void:
 	var address:="ws://127.0.0.1:8787"
 	if OS.has_feature("web"):
 		var host=str(JavaScriptBridge.eval("location.host",true))
-		if host.ends_with(":8765"): address="ws://"+host.trim_suffix(":8765")+":8787"
-	url.text=str(settings.get_value("signal","url",address))
-	code.max_length=6
+		if host.ends_with(":8765"):
+			address="ws://"+host.trim_suffix(":8765")+":8787"
+			quick=false
+		var fragment=str(JavaScriptBridge.eval("location.hash",true))
+		if fragment.begins_with("#room="): invitation=Cloud.normalize(fragment)
+		if invitation:
+			quick=true
+			enter.call_deferred(page)
+	url.text=str(settings.get_value("signal","url",address)) if quick else address
+	url.placeholder_text="房间服务地址或房主 IP"
+	code.max_length=320
+	code.text_changed.connect(clean_input)
 	code.placeholder_text="输入房间码"
-	options.text="使用 STUN 辅助跨网直连"
+	options.text="使用 STUN 辅助直连"
 	options.button_pressed=bool(settings.get_value("signal","stun",false))
 	for field in [url,code,options]:
 		page.add_child(field)
 		field.hide()
 		field.add_theme_font_override("font",page.SERIF)
 		field.add_theme_font_size_override("font_size",30)
-		field.position=Vector2(250,360) if field==url else (Vector2(1050,554) if field==code else Vector2(250,462))
-		field.size=Vector2(1420 if field==url else (345 if field==code else 670),88)
+		field.position=Vector2(234,339) if field==url else (Vector2(1044,555) if field==code else Vector2(1265,339))
+		field.size=Vector2(960 if field==url else (370 if field==code else 450),88)
 		if field!=options: field.alignment=HORIZONTAL_ALIGNMENT_CENTER
 
+func clean_input(raw:String)->void:
+	var clean:=Cloud.normalize(raw)
+	if not clean: clean=raw.strip_edges().to_upper().replace(" ","").replace("-","").left(7)
+	if clean!=raw:
+		code.text=clean
+		code.caret_column=clean.length()
+
 func show_inputs(enable:bool)->void:
-	for field in [url,code,options]: field.visible=enable
+	url.visible=enable and not quick
+	options.visible=url.visible
+	code.visible=enable
 	if enable: form_enabled(true)
 	if OS.has_feature("web"): Input.emulate_mouse_from_touch=enable
 
@@ -52,7 +75,10 @@ func enter(page)->void:
 	net.finished.connect(finish.bind(page))
 	result=""
 	leave_at=0
-	code.clear()
+	code.text=invitation
+	if invitation:
+		net.room.status="已填入好友房间码，确认后点加入"
+		invitation=""
 	pending_action=""
 	check_required=OS.has_feature("windows") and not page.test_mode
 	if check_required: verify(page)
@@ -142,7 +168,7 @@ func poll(page)->void:
 			retry_room=true
 			show_inputs(not check_required or gate.state==Release.CURRENT)
 			net.room.status=error
-		elif room.token and url.visible: show_inputs(false)
+		elif room.token and code.visible: show_inputs(false)
 
 func in_selection()->bool:
 	return net.room.pending and not net.room.token.is_empty()
@@ -171,20 +197,32 @@ func render(page)->void:
 		selection(page,info)
 		return
 	page.header("好友对战","P E E R    /    1   V   1")
-	page.plate(Rect2(153,225,1614,717),Color("070f1aee"),15)
-	page.line(202,259,1718,259,Color("957343"))
+	page.button("guide","联机说明",Rect2(1370,33,212,73),false,27)
+	page.plate(Rect2(142,186,1636,758),Color("070f1af2"),16)
+	page.line(197,212,1723,212,Color("957343"))
 	form_enabled(not room.pending)
 	if room.pending:
-		page.label("正在连接房间服务",250,326,33,page.GOLD)
-		page.button("abort","取消连接",Rect2(250,554,530,88),false,33)
-		page.label("收到有效房间码后进入选人界面",960,750,29,page.IVORY,true)
+		page.label("正在连接好友房" if quick else "正在连接房间服务",960,302,39,page.IVORY,true)
 	else:
-		page.label("房间服务地址",250,326,33,page.GOLD)
-		page.label("两人使用同一服务，房主设备负责对战判定",1330,323,24,page.DIM,true)
-		page.button("create","重新创建" if retry_room and last_attempt=="create" else "创建房间",Rect2(250,554,530,88),true,33)
-		page.button("join","重新加入" if retry_room and last_attempt=="join" else "加入",Rect2(1416,554,254,88),false,32)
-		page.label("私密约战     /     三局两胜     /     双方均使用本机 1P 键位",960,750,30,page.IVORY,true)
-		page.label("127.0.0.1 仅连接本机，请先启动 FriendRoom。局域网填房主地址，公网网页请填可用的 wss:// 地址。",960,809,23,page.DIM,true)
+		page.button("quick","快捷联机",Rect2(490,235,456,74),quick,30)
+		page.button("custom","局域网 / 自建",Rect2(971,235,456,74),not quick,30)
+	if quick:
+		page.label("无需启动服务器　·　双方使用同一版本　·　房主负责战斗判定",960,396,28,page.GOLD,true)
+	page.plate(Rect2(213,467,703,281),Color("172638e6"),12)
+	page.plate(Rect2(975,467,728,281),Color("172638e6"),12)
+	page.label("房主　/　1P",292,523,28,page.GOLD)
+	page.label("好友　/　2P",1049,523,28,page.GOLD)
+	if room.pending:
+		page.button("abort","取消连接",Rect2(290,555,538,88),false,33)
+	else:
+		page.button("create","重新创建" if retry_room and last_attempt=="create" else "创建房间",Rect2(290,555,538,88),true,33)
+		page.button("join","重试" if retry_room and last_attempt=="join" else "加入",Rect2(1436,555,204,88),false,32)
+	page.label("创建后分享房间码"+("或邀请链接" if quick else ""),560,699,26,page.IVORY,true)
+	page.label("输入六位房间码"+("，也可以粘贴邀请链接" if quick else ""),1340,699,26,page.IVORY,true)
+	if quick:
+		page.label("使用 PeerJS 公共配对及 Google / Cloudflare STUN。直连双方可见网络地址，请只邀请可信好友。",960,813,24,page.DIM,true)
+	else:
+		page.label("房主运行 Host-LAN.cmd，双方填窗口里的地址或房主 IP。127.0.0.1 仅限同一台电脑。",960,813,25,page.DIM,true)
 	page.label(info,960,889,27,page.GOLD,true)
 	page.label("Esc   离开      /      对战中无法单方暂停      /      断线保留 15 秒",960,1019,24,page.DIM,true)
 
@@ -225,6 +263,7 @@ func selection(page,info:String)->void:
 	page.label("房间码",655,88,28,page.GOLD)
 	page.label(room.code if room.token else "······",895,93,49,page.IVORY,true,true)
 	page.button("copy","复制房间码",Rect2(1040,40,222,69),false,25)
+	if quick: page.button("invite","复制邀请链接",Rect2(1280,40,267,69),false,25)
 	page.button("back","Esc   返回",Rect2(1636,40,204,69),false,25)
 	page.line(0,142,1920,142,Color("af8958"))
 	page.line(0,842,1920,842,Color("af8958"))
@@ -262,32 +301,57 @@ func action(page,id:String)->void:
 			if OS.shell_open(Release.PAGE)==OK: leave(page)
 			else: result="请手动打开 "+Release.PAGE
 		return
+	if id=="guide":
+		if OS.shell_open(HELP)!=OK: room.status="请查看下载包中的 Online-Guide.txt"
+		return
 	if id=="abort" and not room.token:
-		room.stop("已取消连接，可修改地址后重试")
+		room.stop("已取消连接，可重新尝试")
 		form_enabled(true)
 		return
 	match id:
+		"quick","custom":
+			if room.pending: return
+			quick=id=="quick"
+			room.status=""
+			retry_room=false
+			show_inputs(true)
 		"create","join":
 			if room.pending: return
+			if url.has_focus(): url.release_focus()
+			if code.has_focus(): code.release_focus()
 			last_attempt=id
 			if check_required and Time.get_ticks_msec()-gate.verified_at>60000:
 				pending_action=id
 				verify(page)
 				return
-			if id=="join" and code.text.strip_edges().length()!=6:
-				room.status="请输入六位房间码"
+			var value:=code.text.strip_edges().to_upper() if id=="join" else ""
+			if id=="join" and (value.length()!=6 or (quick and not Cloud.normalize(value))):
+				room.status="请核对六位房间码"
 				return
 			var servers:Array=settings.get_value("signal","ice",[])
-			if options.button_pressed: servers=servers.duplicate()+[{"urls":["stun:stun.l.google.com:19302"]}]
-			settings.set_value("signal","url",url.text.strip_edges())
-			settings.set_value("signal","stun",options.button_pressed)
-			if not page.test_mode: settings.save(FILE)
-			room.open(url.text,code.text if id=="join" else "",servers)
+			if quick:
+				room.quick(value,servers)
+			else:
+				var address:=url.text.strip_edges()
+				if address.is_valid_ip_address():
+					address="ws://"+("["+address+"]" if ":" in address else address)+":8787"
+				if OS.has_feature("web") and JavaScriptBridge.eval("location.protocol === 'https:'",true) and address.begins_with("ws://"):
+					room.status="HTTPS 网页需要 wss://，局域网请使用房主提供的本地网页"
+					return
+				if options.button_pressed: servers=servers.duplicate()+[{"urls":["stun:stun.l.google.com:19302"]}]
+				url.text=address
+				settings.set_value("signal","url",address)
+				settings.set_value("signal","stun",options.button_pressed)
+				if not page.test_mode: settings.save(FILE)
+				room.open(address,value,servers)
 			form_enabled(not room.pending)
-		"copy":
+		"copy","invite":
 			if room.token:
-				DisplayServer.clipboard_set(room.code)
-				room.status="房间码已复制    "+room.code
+				var shared:String=room.code
+				if id=="invite" and quick:
+					shared=SITE+"#room="+room.code
+				DisplayServer.clipboard_set(shared)
+				room.status="已复制邀请链接" if id=="invite" else "房间码已复制    "+room.code
 		"next","prev":
 			if not net.ready[room.seat]: net.choose(posmod(net.picks[room.seat]+(1 if id=="next" else -1),page.roster.size()),false)
 		"ready":
@@ -296,9 +360,11 @@ func action(page,id:String)->void:
 
 func input(page,e:InputEvent)->void:
 	if e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode==KEY_ESCAPE: action(page,"back")
+		if e.keycode==KEY_ESCAPE: action(page,"abort" if net.room.pending and not net.room.token else "back")
 		elif check_required and gate.state==Release.FAILED and e.keycode==KEY_ENTER: action(page,"retry")
-		elif net.room.live:
+		elif e.keycode in [KEY_ENTER,KEY_KP_ENTER] and code.visible and code.editable and not url.has_focus():
+			action(page,"join" if code.text else "create")
+		elif in_selection() and (net.room.live or net.room.seat==0):
 			match e.keycode:
 				KEY_LEFT: action(page,"prev")
 				KEY_RIGHT: action(page,"next")

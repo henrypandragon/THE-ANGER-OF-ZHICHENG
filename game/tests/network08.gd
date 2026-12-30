@@ -4,16 +4,19 @@ var packs=V.Match.Sim.Registry.build()
 var host=V.new(packs)
 var guest=V.new(packs)
 var phase:=0
+var public_test=OS.get_cmdline_user_args().has("--public")
 var url:="ws://127.0.0.1:8787"
 var bot1=V.Match.Brain.new(0,3,314)
 var bot2=V.Match.Brain.new(1,3,108)
 func _initialize():
 	if "--oracle" in OS.get_cmdline_user_args(): url="ws://127.0.0.1:18787"
-	host.room.open(url)
+	if public_test: host.room.quick()
+	else: host.room.open(url)
 func _process(_dt):
 	for v in [host,guest]: v.room.poll()
 	if not phase and host.room.code:
-		guest.room.open(url,host.room.code)
+		if public_test: guest.room.quick(host.room.code)
+		else: guest.room.open(url,host.room.code)
 		phase=1
 	if phase==1 and host.recovered and guest.recovered and host.room.live and guest.room.live:
 		host.choose(6 if "--oracle" in OS.get_cmdline_user_args() else 5,true)
@@ -46,7 +49,8 @@ func _process(_dt):
 		host.room.stop()
 		guest.room.stop()
 		quit()
-	if Time.get_ticks_msec()>65000:
+		return true
+	if not host.room.pending or (phase and not guest.room.pending) or Time.get_ticks_msec()>65000:
 		print("FAIL: timeout phase ",phase,host.room.status,guest.room.status)
 		quit(1)
 	return false

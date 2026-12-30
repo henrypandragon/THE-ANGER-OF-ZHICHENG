@@ -1,5 +1,12 @@
 # The ANGER OF ZHICHENG · 版本记录
 
+## [v0.8.2](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/tag/v0.8.2) · 2026-12-30
+
+- 默认快捷联机，六位码或邀请链接入房。网页可自动预填邀请，加入前须手动确认。房主仍然负责战斗判定。
+- 将原有服务地址放在「局域网 / 自建」，支持直接输入 IP。补充匹配、直连、版本和超时提示。
+- 网页和游戏提供[联机说明](docs/online.md)，Windows 与 Web 下载包均附 Online-Guide.txt。
+- 新增快捷房间界面回归测试，保留本地信令和可选的公网配对复测。
+
 ## [v0.8.1](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/tag/v0.8.1) · 2026-12-30
 
 ### 新角色 · 神算子

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '正式版本号，例如 0.8.1'
+        description: '正式版本号，例如 0.8.2'
         required: true
         type: string
       publish:
@@ -90,7 +90,7 @@ jobs:
           "$RUNNER_TEMP/room/bin/python" signal/server.py &
           rendezvous=$!
           trap 'kill "$rendezvous" || true' EXIT
-          for suite in release_gate sage sage_ui sage_performance update08 version08 ui08 rtc08 network08 twins_test twins_ui passives07 mechanics07 menu07 mechanics06 combat_test menu06 keys_051 voice_test skybridge_test tong_test ui_run; do
+          for suite in quick_room release_gate sage sage_ui sage_performance update08 version08 ui08 rtc08 network08 twins_test twins_ui passives07 mechanics07 menu07 mechanics06 combat_test menu06 keys_051 voice_test skybridge_test tong_test ui_run; do
             timeout 180 godot --headless --path game --script "res://tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/$suite.log" || exit 1
           done
@@ -100,6 +100,7 @@ jobs:
           test "$(du -sb builds/web | cut -f1)" -lt 1000000000
           cp docs/release-notes.md builds/release/
           cp docs/0.8.md builds/release/Readme.txt
+          cp docs/online.md builds/release/Online-Guide.txt
           cp signal/*.cmd builds/release/
           cp game/addons/webrtc_native/LICENSE.* builds/release/
           cd builds/release
@@ -146,8 +147,8 @@ jobs:
           mkdir web
           tar -xf ../site/artifact.tar -C web
           test -s web/index.pck
-          zip -qr The-ANGER-OF-ZHICHENG.zip *.exe *.dll LICENSE.* Host-LAN.cmd Readme.txt FriendRoom
-          zip -qr Zhicheng-Web.zip web FriendRoom *.cmd Readme.txt
+          zip -qr The-ANGER-OF-ZHICHENG.zip *.exe *.dll LICENSE.* Host-LAN.cmd Readme.txt Online-Guide.txt FriendRoom
+          zip -qr Zhicheng-Web.zip web FriendRoom *.cmd Readme.txt Online-Guide.txt
           printf '{"tag_name":"v%s"}\n' "$VERSION" > version.json
           sha256sum *.zip > SHA256SUMS.txt
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
