@@ -2,6 +2,8 @@ extends RefCounted
 const Versus=preload("res://net/versus.gd")
 const Release=preload("res://net/release_check.gd")
 var gate=Release.new()
+var last_attempt:=""
+var retry_room:=false
 var pending_action:=""
 var check_required:=false
 var net
@@ -19,7 +21,11 @@ const FILE="user://friend-room.cfg"
 func install(page)->void:
 	gate.finished.connect(checked.bind(page))
 	settings.load(FILE)
-	url.text=str(settings.get_value("signal","url","ws://127.0.0.1:8787"))
+	var address:="ws://127.0.0.1:8787"
+	if OS.has_feature("web"):
+		var host=str(JavaScriptBridge.eval("location.host",true))
+		if host.ends_with(":8765"): address="ws://"+host.trim_suffix(":8765")+":8787"
+	url.text=str(settings.get_value("signal","url",address))
 	code.max_length=6
 	code.placeholder_text="输入房间码"
 	options.text="使用 STUN 辅助跨网直连"
@@ -35,10 +41,12 @@ func install(page)->void:
 
 func show_inputs(enable:bool)->void:
 	for field in [url,code,options]: field.visible=enable
+	if enable: form_enabled(true)
 	if OS.has_feature("web"): Input.emulate_mouse_from_touch=enable
 
 func enter(page)->void:
 	open=true
+	retry_room=false
 	net=Versus.new(page.roster)
 	net.started.connect(start.bind(page))
 	net.finished.connect(finish.bind(page))
@@ -124,9 +132,25 @@ func poll(page)->void:
 		room.poll()
 		if not room.pending:
 			var error:String=room.status
-			leave(page)
-			enter(page)
+			if net.playing:
+				leave(page)
+				enter(page)
+			elif room.token:
+				net=Versus.new(page.roster)
+				net.started.connect(start.bind(page))
+				net.finished.connect(finish.bind(page))
+			retry_room=true
+			show_inputs(not check_required or gate.state==Release.CURRENT)
 			net.room.status=error
+		elif room.token and url.visible: show_inputs(false)
+
+func in_selection()->bool:
+	return net.room.pending and not net.room.token.is_empty()
+
+func form_enabled(enable:bool)->void:
+	url.editable=enable
+	code.editable=enable
+	options.disabled=not enable
 
 func render(page)->void:
 	var room=net.room
@@ -143,19 +167,24 @@ func render(page)->void:
 	if check_required and gate.state!=Release.CURRENT:
 		render_check(page)
 		return
-	if room.pending:
+	if in_selection():
 		selection(page,info)
 		return
 	page.header("好友对战","P E E R    /    1   V   1")
 	page.plate(Rect2(153,225,1614,717),Color("070f1aee"),15)
 	page.line(202,259,1718,259,Color("957343"))
-	if not room.pending:
+	form_enabled(not room.pending)
+	if room.pending:
+		page.label("正在连接房间服务",250,326,33,page.GOLD)
+		page.button("abort","取消连接",Rect2(250,554,530,88),false,33)
+		page.label("收到有效房间码后进入选人界面",960,750,29,page.IVORY,true)
+	else:
 		page.label("房间服务地址",250,326,33,page.GOLD)
 		page.label("两人使用同一服务，房主设备负责对战判定",1330,323,24,page.DIM,true)
-		page.button("create","创建房间",Rect2(250,554,530,88),true,33)
-		page.button("join","加入",Rect2(1416,554,254,88),false,32)
+		page.button("create","重新创建" if retry_room and last_attempt=="create" else "创建房间",Rect2(250,554,530,88),true,33)
+		page.button("join","重新加入" if retry_room and last_attempt=="join" else "加入",Rect2(1416,554,254,88),false,32)
 		page.label("私密约战     /     三局两胜     /     双方均使用本机 1P 键位",960,750,30,page.IVORY,true)
-		page.label("同一局域网请填服务所在电脑的地址。公网需可达的信令服务，部分网络需要中继。",960,809,23,page.DIM,true)
+		page.label("127.0.0.1 仅连接本机，请先启动 FriendRoom。局域网填房主地址，公网网页请填可用的 wss:// 地址。",960,809,23,page.DIM,true)
 	page.label(info,960,889,27,page.GOLD,true)
 	page.label("Esc   离开      /      对战中无法单方暂停      /      断线保留 15 秒",960,1019,24,page.DIM,true)
 
@@ -164,7 +193,7 @@ func portrait(page,i:int,present:bool)->void:
 	var id:int=net.picks[i] if present else -1
 	if shown[i]!=id:
 		shown[i]=id
-		pictures[i]=page.folio._load_art(6 if id==5 else id) if present else null
+		pictures[i]=page.folio._load_art(6 if id==5 else (8 if id==6 else id)) if present else null
 	var top:=Vector2(1030,143)
 	var foot:=Vector2(890,842)
 	var shape:=PackedVector2Array([Vector2(0,143),top,foot,Vector2(0,842)] if i==0 else [top,Vector2(1920,143),Vector2(1920,842),foot])
@@ -233,8 +262,14 @@ func action(page,id:String)->void:
 			if OS.shell_open(Release.PAGE)==OK: leave(page)
 			else: result="请手动打开 "+Release.PAGE
 		return
+	if id=="abort" and not room.token:
+		room.stop("已取消连接，可修改地址后重试")
+		form_enabled(true)
+		return
 	match id:
 		"create","join":
+			if room.pending: return
+			last_attempt=id
 			if check_required and Time.get_ticks_msec()-gate.verified_at>60000:
 				pending_action=id
 				verify(page)
@@ -248,7 +283,7 @@ func action(page,id:String)->void:
 			settings.set_value("signal","stun",options.button_pressed)
 			if not page.test_mode: settings.save(FILE)
 			room.open(url.text,code.text if id=="join" else "",servers)
-			show_inputs(not room.pending)
+			form_enabled(not room.pending)
 		"copy":
 			if room.token:
 				DisplayServer.clipboard_set(room.code)
@@ -268,7 +303,7 @@ func input(page,e:InputEvent)->void:
 				KEY_LEFT: action(page,"prev")
 				KEY_RIGHT: action(page,"next")
 				KEY_ENTER: action(page,"start" if net.can_start() else "ready")
-	if (e is InputEventScreenTouch and e.pressed and net.room.pending) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT):
+	if (e is InputEventScreenTouch and e.pressed and in_selection()) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT):
 		for id in page.hit_areas:
 			if page.hit_areas[id].has_point(e.position):
 				action(page,id)

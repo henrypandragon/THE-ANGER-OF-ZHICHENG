@@ -8,6 +8,7 @@ var url:="ws://127.0.0.1:8787"
 var bot1=V.Match.Brain.new(0,3,314)
 var bot2=V.Match.Brain.new(1,3,108)
 func _initialize():
+	if "--oracle" in OS.get_cmdline_user_args(): url="ws://127.0.0.1:18787"
 	host.room.open(url)
 func _process(_dt):
 	for v in [host,guest]: v.room.poll()
@@ -15,7 +16,7 @@ func _process(_dt):
 		guest.room.open(url,host.room.code)
 		phase=1
 	if phase==1 and host.recovered and guest.recovered and host.room.live and guest.room.live:
-		host.choose(5,true)
+		host.choose(6 if "--oracle" in OS.get_cmdline_user_args() else 5,true)
 		guest.choose(4,true)
 		phase=2
 	if phase==2 and host.can_start():

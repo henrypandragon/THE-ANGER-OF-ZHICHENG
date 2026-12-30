@@ -33,6 +33,9 @@ static func _texture(source: Texture2D, alpha_floor: int) -> Texture2D:
 	return textures[cache_key]
 
 static func draw_actor(surface: CanvasItem, pack: Dictionary, cel: int, at: Vector2, zoom: float, facing: int = 1, tint: Color = Color.WHITE, transformed: bool = false) -> void:
+	if pack.get("trait","")=="oracle":
+		preload("res://ui/sage_art.gd").draw(surface,cel,at,zoom,facing,tint)
+		return
 	if pack.get("trait","")=="guoshi":
 		preload("res://ui/twin_motion.gd").draw(surface,cel,at,zoom,facing,tint,transformed)
 		return

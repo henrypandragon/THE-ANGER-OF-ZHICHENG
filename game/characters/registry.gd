@@ -1,6 +1,6 @@
 extends RefCounted
 const PACKS=[preload("res://characters/volt.gd").PROFILE,preload("res://characters/brass.gd").PROFILE,preload("res://characters/tong.gd").PROFILE,
-	preload("res://characters/shengjun.gd").PROFILE,preload("res://characters/saber.gd").PROFILE,preload("res://characters/guoshi.gd").PROFILE]
+	preload("res://characters/shengjun.gd").PROFILE,preload("res://characters/saber.gd").PROFILE,preload("res://characters/guoshi.gd").PROFILE,preload("res://characters/oracle.gd").PROFILE]
 # Command, attack multiplier, startup, active, recovery, reach, push speed, launch, step, shape, animation cel.
 const BASE=[
 	["J",0.32,6,4,14,168,4,0,5,"cut",13],
@@ -30,6 +30,7 @@ const BASE=[
 ]
 
 const UTILITY={
+	"oracle":["道法自然","获得 2 珠并回复 15% 最大生命。10 秒内增伤 15%、减伤 10%。冷却 10 秒。"],
 	"mark":["易位","命中留印后瞬移至对手身后，1.5 秒内追击命中，6 秒内攻击 ×1.15、暴击率升至 50%。"],
 	"ammo":["装填","补满枪剑弹药，远程射击消耗弹药。"],
 	"roar":["战吼","地面蓄势 0.6 秒，可打断。6 秒内拳尺伤害 +12%、跑速 +10%、暴击率升至 30%，火浪更远。冷却 15 秒。"],
@@ -38,6 +39,7 @@ const UTILITY={
 	"guoshi":["穿身墨步","穿过对手切换位置，短暂无敌。冷却 4 秒。"]
 }
 const BASIC={
+	"oracle":"消耗 3 珠，单手结印 0.4 秒。使对手倒错 3 秒，左右输入互换。冷却 8 秒。",
 	"mark":"释放雷印攻击。命中后可按空格易位，也可继续攻击带印目标回血。",
 	"ammo":"消耗一发弹药远程射击。弹药耗尽时按空格装填。",
 	"roar":"召出戒尺横扫。下 + U 使出「我放火」，火浪沿平台向前推进。",
@@ -54,10 +56,11 @@ static func configure(pack:Dictionary)->void:
 	for skill in [pack.ultimate,pack.get("awakened",{})]:
 		if skill and not "霸体" in skill.desc: skill.desc+=" 施放全程霸体，仍会受到伤害。"
 	for id in pack.moves.size():
-		if id in [4,5,14] or (pack.trait=="guoshi" and id in [15,16,17,18,23]): continue
+		if id in [4,5,14] or (pack.trait in ["guoshi","oracle"] and id in [15,16,17,18,23]): continue
 		pack.visible_moves.append(id)
 	pack.routes=["J → J → J → J","J → J → 上 I","防反 → 前 U → 下 I"]
 	match pack.trait:
+		"oracle": pack.routes.append("空格 → I → J  星轨横断")
 		"mark": pack.routes.append("U → 空格 → J → J")
 		"ammo": pack.routes.append("I → J → J → J")
 		"roar": pack.routes.append("空格 → J → J → 前 U → I")
@@ -120,6 +123,8 @@ static func build(packs:Array=PACKS)->Array:
 			pack.moves.append(move)
 		if pack.trait=="ammo":
 			pack.chase=pack.moves[6].merged({"name":"越界横断","ratio":1.15,"start":5,"active":8,"end":16,"reach":318,"push":-18,"lift":0,"step":40,"kind":"crossing"},true)
+		if pack.trait=="oracle":
+			pack.chase=pack.moves[6].merged({"name":"星轨横断","kind":"crossing","ratio":1.72,"step":41,"start":5,"active":9,"end":15,"reach":322,"push":18},true)
 		if pack.trait=="guoshi" and pack.has("alternate"):
 			pack.chase=pack.moves[6].merged({"name":"瞬身横斩","ratio":1.70,"start":12,"active":5,"end":14,"reach":292,"push":12,"lift":-8,"step":0,"kind":"ink_cut","cmd":"通灵命中 → J"},true)
 		if pack.has("alternate"):

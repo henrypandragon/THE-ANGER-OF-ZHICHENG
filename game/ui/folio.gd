@@ -4,9 +4,9 @@ extends Control
 # and controls are drawn by the parent so they share the menu's hit testing.
 const Seals=preload("res://ui/skill_seals.gd")
 const SERIF=preload("res://fonts/NotoSerifSC-Bold.ttf")
-const TITLE=["SASUKE UCHIHA","VALENCINA","TONG ZHICHENG","SHENGJUN","ARTORIA PENDRAGON","GUOSHI"]
-const ROMAN=["I","II","III","IV","V","VI"]
-const SHORT=["佐助","瓦伦希娜","童志诚","圣君","Saber","国师"]
+const TITLE=["SASUKE UCHIHA","VALENCINA","TONG ZHICHENG","SHENGJUN","ARTORIA PENDRAGON","GUOSHI","THE DIVINER"]
+const ROMAN=["I","II","III","IV","V","VI","VII"]
+const SHORT=["佐助","瓦伦希娜","童志诚","圣君","Saber","国师","神算子"]
 const PANEL=Rect2(1370,186,480,565)
 const WARM=Color("ebcb92")
 const WHITE=Color("fff6e4")
@@ -97,7 +97,7 @@ func _shade(page,r:Rect2,c1:Color,c2:Color,vertical:=false)->void:
 		PackedColorArray([c1,c1,c2,c2] if vertical else [c1,c2,c2,c1]))
 
 func _slot(id:int)->int:
-	return 5 if id>=6 else mini(id,4)
+	return 6 if id==8 else 5 if id>=6 else mini(id,4)
 
 func _swap(page,id:int)->void:
 	if art_id==id: return
@@ -341,6 +341,7 @@ func _text(value:String,x:float,y:float,fs:int,c:Color,align:=HORIZONTAL_ALIGNME
 	draw_string(SERIF,Vector2(x,y),value,align,w,fs,c)
 
 func _metrics()->String:
+	if art_id==8: return ["聚珠    /    上限 8 颗","左右倒错    /    持续 3 秒","冷却    /    10 秒","流星 130%    /    追斩 172%","真伤领域    /    3 – 7 秒"][expanded]
 	if expanded==0: return "被动生效    /    无需消耗"
 	if expanded==2: return "专属动作    /    无需消耗"
 	if expanded==1 and _pack.moves[13].kind=="call": return "召唤生命    /    2 000"
@@ -361,13 +362,13 @@ func _draw()->void:
 		var hovered:bool=get_parent().hover=="skill%d"%i
 		var c:=_ink if active or hovered else WARM
 		var icon:int=[0,1,0,1,2][i]
-		var emblem:=(16+(3 if art_id==7 else 0)+icon) if art_id>=6 else 15 if _revealed and i==4 else mini(art_id,4)*3+icon
+		var emblem:=22+icon if art_id==8 else (16+(3 if art_id==7 else 0)+icon) if art_id>=6 else 15 if _revealed and i==4 else mini(art_id,4)*3+icon
 		draw_rect(r,Color("243346") if active or hovered else Color("111d2bf6"))
 		draw_line(r.position,Vector2(size.x,r.position.y),Color("524c42"))
 		if active: draw_rect(Rect2(0,r.position.y,4,r.size.y),_ink)
 		seals.seal(self,Vector2(22,y+18),emblem,_ink if active or hovered else WARM)
 		_text(["被动","战技","专属","特殊技","大招"][i],119,y+39,19,c)
-		var cost:String=["自动","三格" if art_id==6 else "免费","免费","一格","橙环"][i]
+		var cost:String=["自动","三珠","免费","格＋珠","橙环"][i] if art_id==8 else ["自动","三格" if art_id==6 else "免费","免费","一格","橙环"][i]
 		if i: _text(cost,203,y+39,18,MIST)
 		_text(_details[i].name,118,y+80,16 if _details[i].name.length()>16 else 28,WHITE)
 		var key_width:=SERIF.get_string_size(_labels[i],HORIZONTAL_ALIGNMENT_LEFT,-1,21).x

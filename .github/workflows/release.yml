@@ -90,7 +90,7 @@ jobs:
           "$RUNNER_TEMP/room/bin/python" signal/server.py &
           rendezvous=$!
           trap 'kill "$rendezvous" || true' EXIT
-          for suite in release_gate update08 version08 ui08 rtc08 network08 twins_test twins_ui passives07 mechanics07 menu07 mechanics06 combat_test menu06 keys_051 voice_test skybridge_test tong_test ui_run; do
+          for suite in release_gate sage sage_ui sage_performance update08 version08 ui08 rtc08 network08 twins_test twins_ui passives07 mechanics07 menu07 mechanics06 combat_test menu06 keys_051 voice_test skybridge_test tong_test ui_run; do
             timeout 180 godot --headless --path game --script "res://tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/$suite.log" || exit 1
           done

@@ -40,6 +40,20 @@ func seal(canvas:CanvasItem,pos:Vector2,idx:int,c:Color,scale_factor:float=1)->v
 	path([72,50,72,64,64,72,36,72],c,2)
 	ring(36,36,29,Color(c,0.24),1)
 	match idx:
+		22:
+			ring(36,36,20,c)
+			for i in 8:
+				var v:=Vector2(36,36)+Vector2.from_angle(i*PI/4)*20
+				_canvas.draw_circle(v,4,PAPER)
+			flare(36,36,10,c)
+		23:
+			path([12,54,40,24,21,54,52,28],c,3)
+			ring(48,25,11,c,3)
+			flare(48,25,7)
+		24:
+			ring(36,36,15,c,4)
+			path([6,43,20,36,65,29,51,37,6,43])
+			ring(36,36,22,c,1)
 		0: # Bolt through a seal.
 			ring(36,36,20,c)
 			ring(36,36,24,Color(c,0.5),1)

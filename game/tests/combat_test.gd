@@ -539,6 +539,13 @@ func roster_checks()->void:
 				for prev in (id-8 if id>=9 else id):
 					at_hit(test,B.J)
 			if id==20: at_hit(test,B.J)
+			if seat==6 and id in [13,21]:
+				test.fighters[0].beads=3
+				test.step(B.U if id==13 else B.DOWN|B.I,0)
+				advance(test,packs[seat].moves[id].start+(Sim.Oracle.INTRO if id==21 else 0))
+				check(test.fighters[1].invert==180 if id==13 else test.fighters[0].realm==270,"oracle control move %d"%id)
+				seen[id]=true
+				continue
 			if id==13 and seat==5 and not dragon:
 				test.step(B.U,0)
 				advance(test,12)

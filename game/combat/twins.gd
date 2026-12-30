@@ -3,6 +3,7 @@ const Stage=preload("res://combat/skybridge.gd")
 const CUES=[0,19,38,59,82,108,139]
 const PERCENT=[0,30,65,100,140,185,235,325]
 const LENGTH=169
+const INTRO=36
 const BLOOD_NAMES=["暴血","二度暴血","三度爆血"]
 const BLOOD_BONUS=15
 
@@ -32,6 +33,7 @@ static func descend(sim,f:Dictionary,enemy:Dictionary)->void:
 	f.regen_ticks=0
 	f.chase=0
 	f.descent=true
+	f.intro_ticks=INTRO
 	f.dragon_defense=900
 	f.spec_cd=0
 	var restored:=0
@@ -40,7 +42,7 @@ static func descend(sim,f:Dictionary,enemy:Dictionary)->void:
 	f.vy=0
 	f.ground=false
 	f.landing=Stage.FLOOR
-	for ledge in Stage.LEDGES:
+	for ledge in ([] if sim.Oracle.active(sim) else Stage.LEDGES):
 		if f.x>=ledge.position.x and f.x<=ledge.end.x and enemy.y<=ledge.position.y:
 			f.landing=mini(f.landing,ledge.position.y)
 	f.origin_y=f.y

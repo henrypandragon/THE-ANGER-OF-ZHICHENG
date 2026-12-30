@@ -1,6 +1,6 @@
 extends "res://tests/combat_test.gd"
 func _initialize():
-	for i in 6:
+	for i in packs.size():
 		var s=fight(i,0)
 		var f=s.fighters[0]
 		check(f.ring==(1000 if i==4 else 0),"opening meter")

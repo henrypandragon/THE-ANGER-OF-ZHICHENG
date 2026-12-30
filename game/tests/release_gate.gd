@@ -21,7 +21,8 @@ func run()->void:
 		var fake={"tag_name":"v0.8.2"}
 		fake[key]=true
 		expect(Gate.read_tag(200,JSON.stringify(fake).to_utf8_buffer()).is_empty(),"ignore previews")
-	var stable='{"tag_name":"v0.8.1","prerelease":false,"draft":false}'.to_utf8_buffer()
+	var other:="v0.8.0" if gate.installed!="v0.8.0" else "v0.8.1"
+	var stable=JSON.stringify({"tag_name":other,"prerelease":false,"draft":false}).to_utf8_buffer()
 	expect(Gate.read_tag(403,stable)=="","failed request")
 	gate.state=Gate.CHECKING
 	lobby.action(app,"create")

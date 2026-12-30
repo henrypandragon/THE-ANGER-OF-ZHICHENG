@@ -95,6 +95,7 @@ func handle(d:Dictionary)->void:
 			code=str(d.get("code",""))
 			token=str(d.get("key",""))
 			if not token or code.length()!=6: stop("房间协议错误")
+			elif seat==1: status="已加入房间，正在连接房主…"
 			elif seat==0 and status.begins_with("正在联系"):
 				status="等待好友输入房间码"
 				deadline=0

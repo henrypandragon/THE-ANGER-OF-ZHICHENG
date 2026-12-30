@@ -60,7 +60,7 @@ func run():
 	await snap("echo")
 	app.advance_match(B.J,0)
 	for i in 50: app.advance_match(0,0)
-	for id in 6:
+	for id in app.roster.size():
 		app.picks=[id,5]
 		app.new_match()
 		app.advance_match(B.DOWN|B.I,0)

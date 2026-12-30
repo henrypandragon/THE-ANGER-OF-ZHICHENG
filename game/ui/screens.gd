@@ -93,7 +93,7 @@ func home_screen()->void:
 func pick_screen()->void:
 	var id:int=dossier if screen==Screen.ARCHIVE else picks[pick_seat]
 	var archive:=screen==Screen.ARCHIVE
-	folio.paint(self,(7 if archive and preview_form else 6) if id==5 else (5 if archive and preview_form and id==4 else id),archive,pick_seat)
+	folio.paint(self,8 if id==6 else (7 if archive and preview_form else 6) if id==5 else (5 if archive and preview_form and id==4 else id),archive,pick_seat)
 
 func translate_keys(text:String,seat:int=0)->String:
 	var names=data.names(seat)
@@ -109,6 +109,7 @@ func translate_keys(text:String,seat:int=0)->String:
 	return text
 
 func ratio_label(pack:Dictionary,index:int)->String:
+	if pack.trait=="oracle" and index in [3,13,21]: return {3:"78/186%",13:"倒错",21:"真伤"}[index]
 	if pack.has("beam_ratios") and index==19:
 		return "%d–%d%%"%[roundi(pack.beam_ratios.front()*100),roundi(pack.beam_ratios.back()*100)]
 	if index==21 and pack.has("awakened"):
@@ -148,7 +149,7 @@ func command_screen()->void:
 			"O 格挡承伤 50%，可致死。完美格挡免伤。",
 			"被连击时同按 L + O 脱困，消耗一格，冷却 8 秒。",
 			"J + U 破防，普通攻击命中接 上 I 派生重击。",
-			"U 召唤消耗三格，空格免费。" if dossier==5 and not preview_form else "U 与空格不耗能量。",
+			"U 耗三珠，I 耗一格一珠，追斩再耗一珠。" if dossier==6 else "U 召唤消耗三格，空格免费。" if dossier==5 and not preview_form else "U 与空格不耗能量。",
 			"I 消耗一格。下 + I 消耗独立橙环，全程霸体。",
 			"攻击命中积攒橙环，打在防御上也能获得少量。"
 		]
@@ -192,6 +193,7 @@ var gallery_group:="base"
 var gallery_dir:=1
 func gallery_ids()->Array:
 	var pack=roster[dossier].dragon if dossier==5 and preview_form else roster[dossier]
+	if dossier==6: return range(16) if gallery_group=="base" else range(16,28)
 	if dossier==5:
 		var start:=gallery_list().find(gallery_group)*10
 		if gallery_group=="双生" and not preview_form: return range(90,108)
@@ -202,6 +204,7 @@ func gallery_ids()->Array:
 	return pack.sequences.get(gallery_group,range(18))
 
 func gallery_list()->Array:
+	if dossier==6: return ["base","连携"]
 	if dossier==5: return preload("res://ui/twin_motion.gd").GROUPS
 	var groups:Array=["base"]
 	groups.append_array(roster[dossier].sequences.keys())
@@ -224,9 +227,10 @@ func theatre_screen()->void:
 	var groups:=gallery_list()
 	var pos:int=cells[gallery_frame]
 	var title:String=pack.get("base_labels",ANIM_NAMES)[pos] if pos<18 else Motion.LABELS.get(gallery_group,gallery_group)
+	if dossier==6: title=preload("res://ui/sage_art.gd").LABELS[pos]
 	if dossier==5: title="基本姿势" if gallery_group=="base" else gallery_group
 	if dossier==5 and not preview_form and title=="异变": title="通灵"
-	header(pack.title+"   /   动作分解","M O T I O N     /     %d    F R A M E S"%((100 if preview_form else 116) if dossier==5 else 18+pack.cels.size()-(4 if pack.has("weapon_layer") else 0)))
+	header(pack.title+"   /   动作分解","M O T I O N     /     %d    F R A M E S"%(28 if dossier==6 else (100 if preview_form else 116) if dossier==5 else 18+pack.cels.size()-(4 if pack.has("weapon_layer") else 0)))
 	box(Rect2(72,205,1776,755),Color("080f18ef"))
 	shadow(Vector2(514,748),238)
 	var royal:bool=(dossier==5 and preview_form) or dossier==4 and (gallery_group=="barrage" or preview_form)
@@ -265,14 +269,14 @@ func record_screen()->void:
 	if cursor:
 		label("无尽   /   对手 →",163,329,32,GOLD)
 		for i in roster.size():
-			label(roster[i].title,591+210*i,329,26,GOLD,true)
-			var y:=395+i*86
+			label(roster[i].title,539+190*i,329,26,GOLD,true)
+			var y:=391+i*74
 			line(151,y-48,1772,y-48,Color("776342"))
 			label(roster[i].title,172,y+15,31,IVORY)
 			for j in roster.size():
 				var run=data.endurance.get(run_key([i,j]),{})
-				label(str(run.get("points","—")),591+210*j,y,31,IVORY,true)
-				if run: label(Endless.clock(run.elapsed)+"   /   %d 连"%run.best,591+210*j,y+32,21,DIM,true)
+				label(str(run.get("points","—")),539+190*j,y,31,IVORY,true)
+				if run: label(Endless.clock(run.elapsed)+"   /   %d 连"%run.best,539+190*j,y+32,21,DIM,true)
 	else: solo_records()
 	if latest.size(): button("replay","回看上一场",Rect2(756,905,408,72),true)
 	label("← →  切换纪录     /     横向选对手，纵向选我方。无尽回放最多保留最近五分钟。" if cursor else "← →  切换纪录     /     单人最高分按角色和难度保存。",960,1024,25,IVORY,true)
@@ -282,7 +286,7 @@ func solo_records()->void:
 	for i in Match.TIERS.size():
 		label(Match.TIERS[i],705+i*305,329,32,GOLD,true)
 	for j in roster.size():
-		var y:=395+j*86
+		var y:=391+j*74
 		line(156,y-48,1769,y-48,Color("776342"))
 		Actors.draw_actor(self,roster[j],0,Vector2(219,y+40),0.16)
 		label(roster[j].title,332,y+14,32,IVORY)

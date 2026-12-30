@@ -14,7 +14,7 @@ func _initialize()->void:
 	quit(int(failed>0))
 
 func kit()->void:
-	check(packs.size()==6,"six profiles")
+	check(packs.size()==7,"seven profiles")
 	for i in packs.size():
 		var p=packs[i]
 		var s=fight(i,4)

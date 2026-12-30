@@ -4,9 +4,9 @@ config_version=5
 config/name="The ANGER OF ZHICHENG"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/格斗测试版"
-config/version="0.8.0"
+config/version="0.8.1"
 run/main_scene="res://ui/main.tscn"
-run/max_fps=120
+run/max_fps=60
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]

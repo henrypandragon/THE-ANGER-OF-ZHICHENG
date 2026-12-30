@@ -25,6 +25,7 @@ static func contact(sim,f,box:Rect2i,shot:Dictionary={})->void:
 	a.last_wave=wave
 	var m=sim.move_of(f) if shot.is_empty() else sim.profile(f).moves[shot.id]
 	var ratio:float=shot.get("ratio",m.ratio)
+	if f.id==6 and f.act==3 and not f.empowered and shot.is_empty(): ratio=0.78
 	if shot.get("kind","")=="barrage": ratio/=6.0
 	if f.roar and f.act not in [15,21]: ratio*=1.12
 	var n:=mini(a.hp,sim.packet_damage(f,a,roundi(sim.scaled(f,a,ratio))))

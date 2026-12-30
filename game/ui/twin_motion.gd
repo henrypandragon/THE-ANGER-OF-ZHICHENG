@@ -50,7 +50,9 @@ static func pose(f:Dictionary,sim)->int:
 		var m=sim.move_of(f)
 		var t:int=f.age
 		match m.kind:
-			"descent": return 80+mini(t/4,6) if not f.ground else (87 if t<32 else 16)
+			"descent":
+				if f.intro_ticks: return 80+mini(3,(sim.Twins.INTRO-f.intro_ticks)/9)
+				return 83+mini(t/7,3) if not f.ground else (87 if t<32 else 16)
 			"summon","call":
 				if t<12: return 80+t/3
 				if t<17: return 84

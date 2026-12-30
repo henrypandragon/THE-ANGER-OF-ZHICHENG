@@ -64,7 +64,7 @@ func sample(sim)->int:
 	if memory.size()>37: memory.pop_front()
 	if memory.size()<=delay: return 0
 	var view=memory[memory.size()-delay-1]
-	if sim.freeze>0 or not sim.dance.is_empty(): return mask
+	if sim.freeze>0 or sim.presenting() or not sim.dance.is_empty(): return mask
 	if hold>0:
 		hold-=1
 		return mask
@@ -81,6 +81,18 @@ func sample(sim)->int:
 	if f.id==5 and answer&B.U and not answer&B.J and not f.window:
 		if (f.dragon and f.wrath_cd) or (not f.dragon and (f.power<300 or not sim.allies[seat].is_empty())):
 			answer=(B.J if absi(f.x-view[0])<210 else (B.RIGHT if view[0]>f.x else B.LEFT))
+	if f.id==6 and not (f.stun or f.lock or f.down or f.dash):
+		var dx:int=view[0]-f.x
+		var walk:int=B.RIGHT if dx>0 else B.LEFT
+		if f.chase and f.beads and (f.act==19 or f.act<0):
+			var orb:Dictionary=sim.Oracle.orb(sim,f)
+			if orb and absi(orb.x-view[0])<230: answer=B.J
+		elif f.act<0 and not f.spec_cd and (f.beads<3 or f.hp<2200): answer=B.SPEC
+		elif f.act<0 and f.ring>=1000 and not f.realm: answer=B.DOWN|B.I
+		elif f.act<0 and f.beads>=3 and not f.invert_cd and absi(dx)>300: answer=B.U
+		elif f.act<0 and f.beads>=2 and f.power>=100 and absi(dx)>340 and absi(view[1]-f.y)<115: answer=B.I
+		elif (answer&B.U and not answer&B.J and (f.invert_cd or f.beads<3)) or (answer==B.I and not f.beads):
+			answer=B.J if absi(dx)<195 else walk
 	# Guarantee a release frame between repeated attack inputs.
 	if answer&old&(B.ATTACK|B.K|B.L|B.SPEC):
 		hold=0

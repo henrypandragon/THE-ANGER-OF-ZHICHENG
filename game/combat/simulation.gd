@@ -1,4 +1,5 @@
 extends RefCounted
+const Oracle=preload("res://combat/oracle.gd")
 const Allies=preload("res://combat/allies.gd")
 const Critical=preload("res://combat/critical.gd")
 var crit_seed:=314159
@@ -31,7 +32,7 @@ const ACID_CUES=[0,28,49,68,87,104,126]
 const ACID_FRAMES=138
 const WAVES=6
 const WAVE_GAP=8
-const PROJECTILE_SPEED={"seal":39,"chalk":46,"acid":44,"excalibur":65,"barrage":61}
+const PROJECTILE_SPEED={"meteor":52,"seal":39,"chalk":46,"acid":44,"excalibur":65,"barrage":61}
 const GRADES=["D","C","B","A","S","SS","SSS"]
 const THRESHOLDS=[4000,6000,7000,8000,9000,9500]
 var roster:Array
@@ -103,6 +104,8 @@ static func breakdown(s:Dictionary)->Array:
 func spawn(id:int,seat:int)->Dictionary:
 	var p=roster[id]
 	return {"aim_uid":-1,"target_uid":-1,"chase_uid":-1,"mark_uid":-1,"crit_state":1,"critical":false,"id":id,"seat":seat,"x":610+seat*700,"y":FLOOR,"dir":1-2*seat,"vx":0,"vy":0,
+		"beads":1 if id==6 else 0,"bead_clock":0,"empowered":false,"orb_cast":-1,"invert_cd":0,"invert":0,"grace":0,
+		"intro_ticks":0,"reveal_ticks":0,"realm":0,"realm_size":0,"spent_beads":0,"warp_exit":0,"true_hits":0,"slow_rest":0,
 		"ring":1000 if p.trait=="saber" or training else 0,"burst_cd":0,"wrath_cd":0,"echo_end":Vector2i.ZERO,"pending_form":false,"dragon":false,"blood_upgrades":0,"dragon_defense":0,"bound":false,"summon_cd":0,"splash":0,"drop_at":Vector2i.ZERO,
 		"cut_origin":Vector2i.ZERO,"cut_dir":1,
 		"descent":false,"landing":FLOOR,"origin_y":0,"cast_attack":0.0,"low_lab":false,
@@ -138,6 +141,10 @@ func event(kind:String,f:Dictionary,value:=0,tag:="")->void:
 	events.append({"crit":f.critical and kind in ["hit","block","flurry","pet_hit","detonate"],"type":kind,"who":f.seat,"at":Vector2(f.x,f.y-117),"n":value,"tag":tag})
 
 func ingest(f:Dictionary,mask:int)->void:
+	if f.invert:
+		var side:=B.horizontal(mask)
+		mask&=~(B.LEFT|B.RIGHT)
+		if side: mask|=B.LEFT if side>0 else B.RIGHT
 	mask&=~(B.LAUNCH|B.ANTI_AIR)
 	var edge:int=mask & ~f.held
 	f.held=mask
@@ -173,6 +180,9 @@ func face_crossing(f:Dictionary,enemy:Dictionary)->void:
 	f.enemy_side=side
 	f.aim_uid=enemy.get("uid",-1)
 
+func presenting()->bool:
+	return fighters[0].intro_ticks or fighters[1].intro_ticks or fighters[0].reveal_ticks or fighters[1].reveal_ticks
+
 func step(one:int,two:int)->void:
 	events.clear()
 	if result>=0: return
@@ -182,9 +192,16 @@ func step(one:int,two:int)->void:
 		return
 	ingest(fighters[0],one)
 	ingest(fighters[1],two)
+	# Advance both cut-ins together, without spending combat time, buffs or domain ticks.
+	if presenting():
+		for f in fighters:
+			if f.intro_ticks: f.intro_ticks-=1
+			elif f.reveal_ticks: f.reveal_ticks-=1
+		return
 	if freeze>0:
 		freeze-=1
 		return
+	Oracle.tick(self)
 	if endless: elapsed+=1
 	elif not training: left-=1
 	for f in fighters:
@@ -201,6 +218,7 @@ func step(one:int,two:int)->void:
 	for f in fighters: motion(f)
 	Allies.step(self)
 	separate()
+	Oracle.confine(self)
 	for f in fighters:
 		face_crossing(f,target(f))
 	var hits:=[false,false]
@@ -222,6 +240,7 @@ func step(one:int,two:int)->void:
 		var i:=int(hits[1])
 		strike(fighters[i],fighters[1-i],fighters[i].act)
 	tick_projectiles()
+	Oracle.confine(self)
 	if dance.is_empty(): settle()
 
 func settle()->void:
@@ -256,7 +275,7 @@ func settle()->void:
 				f.ring=1000
 				f.power=training_power
 				f.ammo=roster[f.id].ammo
-			if (not f.low_lab or f.hp<=0) and not f.stun and (not f.poison or f.hp<=0): f.hp=roster[f.id].stats.hp
+			if not Oracle.trapped(self,f) and (not f.low_lab or f.hp<=0) and not f.stun and (not f.poison or f.hp<=0): f.hp=roster[f.id].stats.hp
 		elif endless:
 			if fighters[0].hp<=0: result=1
 		elif f.hp<=0 or left<=0:
@@ -385,7 +404,11 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 			f.dir=signi(enemy.x-f.x)
 			f.enemy_side=f.dir
 		if f.age==old.start:
-			if old.kind=="call": Allies.create(self,f)
+			if old.kind=="realm": Oracle.begin(self,f)
+			elif old.kind=="invert":
+				fighters[1-f.seat].invert=180
+				event("invert",f,180,"倒错")
+			elif old.kind=="call": Allies.create(self,f)
 			elif old.kind in PROJECTILE_SPEED:
 				launch(f,old)
 			elif old.kind=="release":
@@ -408,6 +431,9 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 			f.act=-1
 			f.descent=false
 		elif not armored(f) and old.kind!="wrath" and not crossing(f) and key&(B.J|B.U)==(B.J|B.U) and f.age<=CHORD_GRACE and not f.connected and f.act in [0,4,5,6,7,13,14,15,16,17,23]:
+			if old.kind=="invert":
+				f.beads=mini(Oracle.MAX_BEADS,f.beads+3)
+				f.invert_cd=0
 			f.ammo=mini(f.ammo+old.rounds,p.ammo)
 			score[f.seat].casts-=1
 			start_move(f,12)
@@ -453,7 +479,19 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 		return
 	elif key&B.SPEC:
 		f.ttl=0
-		if p.trait=="mark" and f.mark>0:
+		if p.trait=="oracle":
+			if f.spec_cd:
+				event("hint",f,0,"道法自然冷却中")
+				return
+			f.beads=mini(Oracle.MAX_BEADS,f.beads+2)
+			f.spec_cd=600
+			f.grace=600
+			f.lock=16
+			f.status="grace"
+			f.vx=0
+			heal(f,roundi(p.stats.hp*0.15))
+			event("boost",f,600,"道法自然")
+		elif p.trait=="mark" and f.mark>0:
 			enemy=resolve_target(f,f.mark_uid)
 			f.x=clampi(enemy.x+signi(enemy.x-f.x)*143,MIN_X,MAX_X)
 			# Leave space at the wall instead of placing both fighters on top of one another.
@@ -530,6 +568,7 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 		var retreat:bool=f.ground and key&B.O and key&(B.J|B.U) and target_dir==-f.dir
 		if f.act<0 and target_dir and not retreat: f.dir=target_dir
 		if wants_chase(f,key):
+			if f.id==6: Oracle.blink(self,f)
 			enemy=resolve_target(f,f.chase_uid)
 			f.dir=signi(enemy.x-f.x) if enemy.x!=f.x else f.dir
 			f.chase=0
@@ -542,6 +581,10 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 			return
 		if id==21 and not ultimate_ready(f):
 			event("hint",f,0,"大招环尚未充满")
+			f.ttl=0
+			return
+		if f.id==6 and ((id==13 and (f.invert_cd or f.beads<3)) or (id==19 and not f.beads)):
+			event("hint",f,0,"数牢冷却中" if id==13 and f.invert_cd else "神算珠不足")
 			f.ttl=0
 			return
 		if id==13 and p.trait=="guoshi":
@@ -582,6 +625,7 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 		f.vy=maxi(21,f.vy)
 
 func wants_chase(f:Dictionary,k:int)->bool:
+	if f.id==6 and (not f.beads or Oracle.orb(self,f).is_empty()): return false
 	return f.chase>0 and (k&~(B.LEFT|B.RIGHT|B.DOWN))==B.J
 
 static func crossing(f:Dictionary)->bool:
@@ -593,7 +637,7 @@ func move_of(f:Dictionary)->Dictionary:
 
 func cancel_ok(f:Dictionary,k:int)->bool:
 	if armored(f): return false
-	if f.act==19 and wants_chase(f,k) and f.connected:
+	if f.act==19 and wants_chase(f,k) and (f.connected or f.id==6):
 		if f.dragon and f.age<19:
 			f.ttl=maxi(2,f.ttl)
 			return false
@@ -619,7 +663,7 @@ func command(f:Dictionary,key:int)->int:
 	var axis:=B.horizontal(key)*int(f.dir)
 	if (key&B.I): return 21 if key&B.DOWN else (20 if key&B.UP else 19)
 	if key&(B.J|B.U)==(B.J|B.U): return 12
-	if key&B.U and f.id==5:
+	if key&B.U and f.id in [5,6]:
 		return 22 if f.window and axis>0 else 13
 	if f.ground and axis<0 and key&B.O: return 17 if key&B.U else 7
 	if key&B.U:
@@ -638,6 +682,7 @@ func start_move(f:Dictionary,id:int,chasing:=false)->void:
 	f.target_uid=f.chase_uid if chasing else target(f).get("uid",-1)
 	f.crossing=chasing
 	var m=profile(f).chase if chasing else profile(f).moves[id]
+	if f.id==6: Oracle.spend(f,id)
 	f.cancel=f.act>=0
 	f.act=id
 	f.age=0
@@ -661,8 +706,9 @@ func start_move(f:Dictionary,id:int,chasing:=false)->void:
 	if id==11: f.vy=23
 	elif not f.ground and not f.follow and f.float_ticks<12: f.vy=mini(f.vy,0)
 	match m.kind:
+		"realm": f.intro_ticks=Oracle.INTRO
 		"descent": Twins.descend(self,f,target(f))
-		"summon": f.summon_cd=360
+		"summon": f.summon_cd=180
 		"ink_cut": Twins.begin_cut(f,target(f))
 		"wrath":
 			f.wrath_cd=300
@@ -696,7 +742,13 @@ func motion(f:Dictionary)->void:
 			f.vy=0
 			f.float_ticks+=1
 		else: f.vy=mini(39,f.vy+2)
-	f.x+=f.vx
+	if Oracle.trapped(self,f) and not f.stun and f.act<0:
+		var delta:int=f.vx*3+f.slow_rest
+		f.x+=delta/5
+		f.slow_rest=delta%5
+	else:
+		f.slow_rest=0
+		f.x+=f.vx
 	if f.x<MIN_X or f.x>MAX_X:
 		if f.stun and absi(f.vx)>=14 and f.bounces==0:
 			f.vx=-f.vx/2
@@ -711,7 +763,7 @@ func motion(f:Dictionary)->void:
 		f.y=Stage.CEILING
 		f.vy=maxi(0,f.vy)
 	var ground:=FLOOR
-	if not f.drop:
+	if not f.drop and not Oracle.active(self):
 		for r in LEDGES:
 			if f.x>=r.position.x and f.x<=r.end.x and old<=r.position.y and f.y>=r.position.y:
 				ground=mini(ground,r.position.y)
@@ -785,7 +837,7 @@ func hitbox(f:Dictionary)->Rect2i:
 	if m.kind=="summon":
 		var foe=target(f)
 		return Rect2i(foe.x-140,foe.y-237,280,246)
-	if m.kind in PROJECTILE_SPEED or m.kind=="release": return Rect2i()
+	if m.kind in PROJECTILE_SPEED or m.kind in ["release","invert","realm"]: return Rect2i()
 	var top:=188
 	var bottom:=-49
 	var back:=10
@@ -920,10 +972,12 @@ func scaled(a:Dictionary,d:Dictionary,ratio:float)->float:
 	return attack(a,ratio)/defense(d)
 
 func defense(d:Dictionary)->float:
-	return stats(d).def*(Endless.defense(elapsed) if immortal(d) else 1.0)
+	var reduction:float=(d.beads*0.02+(0.10 if d.grace else 0.0)) if d.id==6 else 0.0
+	return stats(d).def/(1.0-reduction)*(Endless.defense(elapsed) if immortal(d) else 1.0)
 
 func attack(a:Dictionary,ratio:float)->float:
 	var value:float=stats(a).atk*ratio*100.0
+	if a.id==6: value*=1.0+a.beads*0.03+(0.15 if a.grace else 0.0)
 	if immortal(a): value*=Endless.attack(elapsed)
 	if a.boost: value*=1.15
 	if a.poison: value*=0.90
@@ -941,6 +995,10 @@ func launch(f:Dictionary,m:Dictionary,index:=0)->void:
 		f.prepared=false
 	projectiles.append({"x":f.x,"y":f.y-(76 if f.act==18 else 110),"dir":f.dir,"who":f.seat,"kind":kind,
 		"index":index,"age":0,"cast":score[f.seat].casts,"id":f.act,"reach":reach,"ratio":ratio})
+	if kind=="meteor":
+		f.orb_cast=score[f.seat].casts
+		f.chase=60
+		f.chase_uid=-1
 	event("launch",f,index,kind)
 
 func tick_projectiles()->void:
@@ -957,7 +1015,15 @@ func tick_projectiles()->void:
 		var half_height:=21 if shot.kind=="chalk" else 69
 		var box:=Rect2i(mini(previous,shot.x),shot.y-half_height,distance,half_height*2)
 		Allies.contact(self,fighters[shot.who],box,shot)
-		if box.intersects(hurtbox(d)):
+		if shot.kind=="meteor":
+			if not shot.get("pierced",false) and not d.invul and box.intersects(hurtbox(d)):
+				shot.pierced=true
+				strike(fighters[shot.who],d,shot.id,shot)
+			var inside:bool=shot.x>=MIN_X and shot.x<=MAX_X
+			if Oracle.active(self): inside=shot.x>=Oracle.LEFT and shot.x<=Oracle.RIGHT
+			if shot.reach>0 and inside: remaining.append(shot)
+			elif fighters[shot.who].orb_cast==shot.cast: fighters[shot.who].chase=0
+		elif box.intersects(hurtbox(d)):
 			if not d.invul:
 				strike(fighters[shot.who],d,shot.id,shot)
 			# A successful evasive step passes through this wave, not the rest.
@@ -979,6 +1045,7 @@ func strike(a:Dictionary,d:Dictionary,id:int,shot:Dictionary={})->void:
 	var label:String=p.awakened.name if barrage else m.name
 	var airborne:bool=not a.ground or not d.ground
 	var ratio:float=shot.get("ratio",m.ratio)
+	if a.id==6 and id==3 and not a.empowered: ratio=0.78
 	if a.roar and id not in [15,21]: ratio*=1.12
 	var link:bool=p.trait=="roar" and not d.link_used and d.received in p.fist_moves and id in p.ruler_moves
 	if link: ratio*=1.15

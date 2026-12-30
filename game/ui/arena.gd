@@ -1,5 +1,7 @@
 extends "res://ui/royal_fx.gd"
+const OracleFX=preload("res://ui/oracle_fx.gd")
 const TwinFX=preload("res://ui/twin_fx.gd")
+var realm_vortex:=preload("res://ui/realm_vortex.gd").new()
 var poses:=[Motion.new(),Motion.new()]
 var traces:Array=[]
 var cut_art:Dictionary={}
@@ -29,13 +31,21 @@ func ground_shadow(feet:Vector2)->void:
 	world()
 
 func reset_stage()->void:
+	realm_vortex.reset()
 	poses=[Motion.new(),Motion.new()]
 	traces.clear()
 	impacts.clear()
 	afterimages.clear()
 	hp_lag=[0.0,0.0]
 	if duel!=null:
-		for f in duel.sim.fighters: hp_lag[f.seat]=float(roster[f.id].stats.hp)
+		for f in duel.sim.fighters:
+			hp_lag[f.seat]=float(roster[f.id].stats.hp)
+			if f.id==6:
+				OracleFX.prepare()
+				Sim.Oracle.prepare_primes(8191)
+			if f.id in [5,6]:
+				var art_id:int=7 if f.id==5 else 8
+				if not cut_art.has(art_id): cut_art[art_id]=load("res://art/dossiers/%d.png"%art_id)
 	recoil=0
 	focus=0
 	fire=0
@@ -146,6 +156,9 @@ func process_combat()->void:
 				if pack.trait=="guoshi" and e.n==21 and not sim.fighters[n].descent: sfx(TwinFX.SFX.twin,-5)
 				move_names[n]=e.tag
 				move_at[n]=duel.serial
+				if e.n==21 and (pack.trait=="oracle" or sim.fighters[n].descent):
+					move_at[n]=-99
+					sfx(ROYAL_SFX if pack.trait=="oracle" else HEAVY,-8,0.73)
 				if pack.trait=="saber" and e.n==21:
 					focus=19
 					dramatic=true
@@ -159,8 +172,13 @@ func process_combat()->void:
 				recoil=11
 				fire=3
 				continue
+			"invert","realm_start","realm_end":
+				sfx(SPARK,-6,1.38 if e.type=="invert" else 0.61)
+				if e.type!="invert": sfx(HEAVY,-8,0.64)
+				continue
 			"launch":
 				match e.tag:
+					"meteor": sfx(SPARK,-5,1.16)
 					"excalibur": sfx(BEAM_SFX,-4)
 					"barrage": sfx(BEAM_SFX,-11,1.14+e.n*0.08)
 					"chalk": sfx(WOOD,-11,1.55)
@@ -193,7 +211,10 @@ func process_combat()->void:
 					if m.kind in ["ink_cut","specter"]: sfx(PARRY,-9,0.78)
 					if m.kind not in ["summon","call","specter"]: sfx(TwinFX.SFX.fist if sim.fighters[n].dragon else SLASH,-8,1.08+e.n%3*0.08)
 					continue
-				if m.kind in Sim.PROJECTILE_SPEED or m.kind=="release": continue
+				if m.kind in Sim.PROJECTILE_SPEED or m.kind in ["release","invert","realm"]: continue
+				if pack.trait=="oracle":
+					sfx(WOOD,-6,1.12 if e.n!=3 else 0.82)
+					if m.kind=="crossing": sfx(SLASH,-4,0.75)
 				if pack.trait=="shengjun":
 					sfx(THUMP if e.n in [0,1,5,6,8,9,11,16] else WOOD,-7,1.04+0.07*(e.n%5))
 					continue
@@ -313,15 +334,27 @@ func platform(r:Rect2i)->void:
 func draw_arena()->void:
 	var sim=duel.sim
 	var offset:Vector2=Vector2(sin(duel.serial*51.3),cos(duel.serial*3.113+duel.serial%2))*recoil*data.levels[1]*0.38
-	skyline()
-	world()
-	bridge()
+	var realm:bool=Sim.Oracle.active(sim)
+	if realm:
+		OracleFX.realm(self,sim,realm_vortex.lightweight or data.levels[2]==0)
+		world()
+	else:
+		skyline()
+		world()
+		bridge()
 	var intensity:float=data.levels[2]/3.0
 	if focus>0 and sim.dance.is_empty():
 		draw_set_transform(Vector2.ZERO)
 		box(CANVAS,Color(0.015,0.018,0.04,0.45+0.32*intensity))
 		world()
-	for r in Sim.LEDGES: platform(r)
+	if not realm:
+		for r in Sim.LEDGES: platform(r)
+	if not realm and sim.dance.is_empty() and (realm_vortex.lightweight or data.levels[2]==0):
+		var swirl:=OracleFX.transition(sim)
+		if swirl>0.0:
+			draw_set_transform(Vector2.ZERO)
+			OracleFX.sky(self,swirl,swirl)
+			world()
 	if not sim.dance.is_empty():
 		draw_set_transform(Vector2.ZERO)
 		if sim.dance.get("twins",false):
@@ -371,13 +404,14 @@ func draw_arena()->void:
 		var mod:=Color.WHITE
 		if f.glow>0: mod=Color(1+0.55*intensity,1-0.3*intensity,1-0.3*intensity)
 		if f.invul: mod.a=0.62
-		if f.down and not f.id==5 and not pack.sequences.has("hurt"):
+		if f.down and f.id not in [5,6] and not pack.sequences.has("hurt"):
 			world(pos+Vector2(-40*face,-68),-1.21*face)
 			Actors.draw_actor(self,pack,cel,Vector2(0,107),zoom,face,mod,f.form_ticks>0 or f.dragon)
 			world()
 		else:
 			Actors.draw_actor(self,pack,cel,pos,zoom,face,mod,f.form_ticks>0 or f.dragon)
 		TwinFX.stage(self,sim,f,pos)
+		OracleFX.sigils(self,pos,f,sim)
 		if f.act>=0:
 			weapon(f,pack,pos)
 			if f.ground and pack.has("weapon_layer") and f.act==5 and f.age>=pack.moves[5].start:
@@ -400,7 +434,8 @@ func draw_arena()->void:
 			Actors.draw_actor(self,roster[5],108+mini(7,caller.age*8/21),at,Actors.FIGHT_SCALE,caller.cut_dir,Color(0.90,0.96,1,fade),false)
 	for shot in sim.projectiles:
 		world(Vector2(shot.x,shot.y),0,Vector2(shot.dir,1))
-		flying_skill(shot,sim.frame,duel.box_view)
+		if shot.kind=="meteor": OracleFX.orb(self,sim.frame)
+		else: flying_skill(shot,sim.frame,duel.box_view)
 	for item in traces:
 		world(item.pos+Vector2(offset.x,0),0,Vector2(item.dir,1))
 		sword_arc(item.kind,(item.span-item.life+1.5)/(item.span+1.5),item.warm,item.reach,item.strong)
@@ -411,6 +446,7 @@ func draw_arena()->void:
 	if fire>0: box(CANVAS,Color(1.0,0.9,0.82,0.075*fire*intensity))
 	if focus and dramatic: cut_in()
 	hud()
+	preload("res://ui/awakening.gd").paint(self,sim)
 	if duel.intro or (duel.outro and not focus): round_banner()
 
 func overhead(sim)->void:
@@ -421,10 +457,10 @@ func overhead(sim)->void:
 		var color:=Color("87ddff") if f.seat==0 else Color("ff9375")
 		var w:=98 if pet else 146
 		var p:Vector2=rig.project(Vector2(f.x,f.y-(240 if pet else CameraRig.MARKER_HEIGHT)))
-		p.x=clampf(roundf(p.x),119,1810)
+		p.x=clampf(roundf(p.x),119,1786 if f.id==6 else 1810)
 		p.y=clampf(roundf(p.y)-8,197,915)
 		for j in 4:
-			if not used.any(func(q): return absf(p.x-q.x)<184 and absf(p.y-q.y)<44): break
+			if not used.any(func(q): return absf(p.x-q.x)<238 and absf(p.y-q.y)<44): break
 			p.y+=46 if p.y<330 else -46
 		used.append(p)
 		var x:float=p.x-w/2
@@ -447,8 +483,9 @@ func overhead(sim)->void:
 		draw_arc(hub,16,0,TAU,40,Color("514136"),4,true)
 		if f.ring: draw_arc(hub,16,-PI/2,-PI/2+TAU*f.ring/1000.0,48,Color("ff9231"),4,true)
 		label(str(f.seat+1),hub.x,hub.y+6,17,GOLD if f.ring==1000 else color,true)
+		if f.id==6: OracleFX.wheel(self,Vector2(x+w+29,y+1),f)
 		var caption:String="封印" if f.seal else ("反击" if f.window else ("装弹" if f.lock and f.status=="reload" else ("引火" if f.fuse else "")))
-		if caption: label(caption,x+w+25,y+6,17,GOLD,true)
+		if caption: label(caption,x+w+(77 if f.id==6 else 25),y+6,17,GOLD,true)
 
 func lightning(a:Vector2,b:Vector2,phase:int,weight:float)->void:
 	var normal:=(b-a).normalized().orthogonal()
@@ -472,7 +509,7 @@ func lightning(a:Vector2,b:Vector2,phase:int,weight:float)->void:
 	draw_polyline(bolts,Color("f9ffff"),4*weight,true)
 
 func weapon(f:Dictionary,p:Dictionary,pos:Vector2)->void:
-	if p.trait=="guoshi": return
+	if p.trait in ["guoshi","oracle"]: return
 	if p.trait in ["shengjun","saber"]:
 		world(pos,0,Vector2(f.dir,1))
 		skill_flare(f,p.moves[f.act])
@@ -686,7 +723,13 @@ func hud()->void:
 		label("暴击率 %d%%"%rate,charge+69,1040,17,GOLD if rate>p.stats.crit else DIM,true)
 		var rx:=x+599 if not side else x+93
 		var res: String
-		if p.trait=="guoshi":
+		if p.trait=="oracle":
+			res="神算珠  %d / 8"%f.beads
+			var text:String="数牢 "+("%.1fs"%(f.invert_cd/60.0) if f.invert_cd else ("就绪" if f.beads>=3 else "缺珠"))
+			text+="   道法 "+("%.1fs"%(f.spec_cd/60.0) if f.spec_cd else "就绪")
+			if f.chase and f.beads: text+="   J 追斩"
+			label(text,x+(300 if side else 437),72,20,gauge,true)
+		elif p.trait=="guoshi":
 			if f.dragon:
 				res="%s  攻+%d%%"%[Sim.Twins.BLOOD_NAMES[Sim.Twins.blood_rank(f)-1],Sim.Twins.blood_bonus(f)]
 			else:
@@ -720,6 +763,8 @@ func hud()->void:
 		else: res="雷印   "+("就绪" if f.mark else "未附着")
 		label(res,rx,1018,21 if f.dragon else 24,gauge,true)
 		var ailments:=PackedStringArray()
+		if f.invert: ailments.append("倒错 · 左右互换 %.1fs"%(f.invert/60.0))
+		if Sim.Oracle.trapped(sim,f): ailments.append("移速 60%")
 		if f.bound: ailments.append("眩晕 %.1fs   横斩可防反"%(f.stun/60.0))
 		if sim.armored(f): ailments.append("霸体")
 		if f.poison: ailments.append("中毒 ×%d   %.1fs   攻击 −10%%"%[f.stacks,f.poison/60.0])

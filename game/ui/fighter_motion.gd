@@ -118,6 +118,10 @@ static func attack(f:Dictionary,pack:Dictionary,completed:bool=false)->int:
 
 func update(f:Dictionary,pack:Dictionary,sim,seat:int)->void:
 	facing=f.dir
+	if pack.trait=="oracle":
+		cel=preload("res://ui/sage_art.gd").pose(f,sim)
+		previous_hp=f.hp
+		return
 	if pack.trait=="guoshi":
 		cel=preload("res://ui/twin_motion.gd").pose(f,sim)
 		previous_hp=f.hp

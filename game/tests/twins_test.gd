@@ -25,6 +25,8 @@ func thresholds()->void:
 	s.step(0,0)
 	check(f.hp==1119 and f.power==300 and f.dragon and f.dragon_defense==900,"no instant heal")
 	check(s.armored(f) and f.x==976 and f.y==Sim.FLOOR-520 and is_equal_approx(s.stats(f).atk,201.25) and is_equal_approx(s.stats(f).def,116.6),"above opponent")
+	advance(s,Sim.Twins.INTRO)
+	check(f.age==0 and f.dragon_defense==900 and f.regen_ticks==0 and s.score[0].damage==0,"full dive and buff after portrait")
 	advance(s,30)
 	check(s.score[0].damage==roundi(201.25*3.50),"single enhanced dive")
 	advance(s,884)
@@ -46,7 +48,7 @@ func thresholds()->void:
 		h.hp=1
 		h.power=200
 		test.step(SUPER,0)
-		advance(test,14)
+		advance(test,Sim.Twins.INTRO+14)
 		advance(test,22,0,defend|B.RIGHT if defend!=B.O else B.O)
 		check(h.act==21 and not h.stun and test.score[0].damage==0,"dodge or perfect guard")
 	var lab=fight(5,1)
@@ -70,7 +72,7 @@ func summon()->void:
 		d.y=Sim.Stage.TOP
 		d.x=960
 		s.step(B.I,0)
-		check(a.power==0 and a.summon_cd==360 and not a.chase,"pay at cast")
+		check(a.power==0 and a.summon_cd==180 and not a.chase,"pay at cast")
 		advance(s,23,0,B.RIGHT)
 		check(d.hp==2600 and not d.bound,"no damage during descent")
 		s.step(0,0)
@@ -134,11 +136,11 @@ func summon()->void:
 	var recharge=fight(5,1)
 	recharge.step(B.I,0)
 	advance(recharge,24)
-	advance(recharge,recharge.freeze+335)
+	advance(recharge,recharge.freeze+155)
 	recharge.fighters[0].power=100
 	check(recharge.fighters[0].summon_cd==1,"last cooldown frame")
 	recharge.step(B.I,0)
-	check(recharge.fighters[0].summon_cd==360 and not recharge.fighters[0].power,"360th frame")
+	check(recharge.fighters[0].summon_cd==180 and not recharge.fighters[0].power,"180th frame")
 	var miss=fight(5,1)
 	miss.step(B.I,0)
 	miss.fighters[1].invul=36
@@ -202,7 +204,7 @@ func blood()->void:
 	f.hp=1119
 	s.step(0,0)
 	d.x=Sim.MAX_X
-	advance(s,59)
+	advance(s,Sim.Twins.INTRO+59)
 	check(f.hp==1119 and f.regen_ticks==59,"dragon waits a full second")
 	s.step(0,0)
 	check(f.hp==1167 and s.stats(f).atk==201.25,"first heal and rank one")

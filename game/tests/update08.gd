@@ -1,10 +1,10 @@
 extends "res://tests/combat_test.gd"
 
 func _initialize()->void:
-	for id in 6:
+	for id in packs.size():
 		var s:=Sim.new(packs,id,5)
 		var a=s.fighters[0]
-		var rate:int=[30,24,18,15,20,22][id]
+		var rate:int=[30,24,18,15,20,22,29][id]
 		check(s.crit_rate(a)==rate,"base rate "+str(id))
 		var count:=0
 		for i in 10000:
@@ -13,7 +13,7 @@ func _initialize()->void:
 		a.boost=1
 		a.roar=1
 		a.form_ticks=1 if id==4 else 0
-		check(s.crit_rate(a)==[50,24,30,15,30,22][id],"active bonus "+str(id))
+		check(s.crit_rate(a)==[50,24,30,15,30,22,29][id],"active bonus "+str(id))
 		s.step(0,0)
 		check(s.crit_rate(a)==rate,"bonus expiration "+str(id))
 	roll_checks()

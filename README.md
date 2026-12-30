@@ -1,10 +1,14 @@
 # The ANGER OF ZHICHENG
 
-**[在线游玩](https://henrypandragon.github.io/THE-ANGER-OF-ZHICHENG/)** · **[Windows x64 下载](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/latest/download/The-ANGER-OF-ZHICHENG.zip)** · [v0.8.0 发布页](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/tag/v0.8.0) · [本版源码](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/tree/v0.8.0)
+**[在线游玩](https://henrypandragon.github.io/THE-ANGER-OF-ZHICHENG/)** · **[Windows x64 下载](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/latest/download/The-ANGER-OF-ZHICHENG.zip)** · [v0.8.1 发布页](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/tag/v0.8.1) · [本版源码](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/tree/v0.8.1)
 
-横版平台格斗游戏，六名角色，支持四档 AI、训练、本地双人、无尽挑战和好友房。Windows 请完整解压，保留同目录 DLL，双击 The-ANGER-OF-ZHICHENG.exe。单机可离线运行，无需安装开发环境。手机请横屏打开网页版，首次加载约 154 MiB。
+横版平台格斗游戏，七名角色，支持四档 AI、训练、本地双人、无尽挑战和好友房。Windows 请完整解压，保留同目录 DLL，双击 The-ANGER-OF-ZHICHENG.exe。单机可离线运行，无需安装开发环境。手机请横屏打开网页版，首次加载约 160 MiB。
 
 [操作、角色与联机说明](docs/0.8.md) · [版本记录](CHANGELOG.md) · [许可](LICENSE)
+
+## v0.8.1 · 神算子登场
+
+在训练模式选「神算子」，按空格聚珠，按 I 投出流星，等它穿过对手后按 J 瞬移追斩。满橙环时按 S + I 展开「数域」。[查看技能与领域规则](docs/0.8.md#神算子)
 
 ## 快速上手
 

@@ -10,6 +10,10 @@ func touch_enabled()->bool:
 	return OS.has_feature("web") and data.touch.enabled
 
 func _draw()->void:
+	var swirl:=0.0
+	if screen==Screen.DUEL and data.levels[2]>0 and duel.sim.dance.is_empty() and duel.sim.result<0:
+		swirl=OracleFX.transition(duel.sim)
+	realm_vortex.render(swirl,minf(1.0,data.levels[2]*0.5))
 	super()
 	if screen==Screen.DUEL and (OS.has_feature("web") or test_mode) and data.touch.enabled: pad.paint(self)
 	if lobby.open: lobby.render(self)
@@ -40,9 +44,11 @@ func _ready()->void:
 	music.stream=loop
 	music.volume_db=-60.0
 	add_child(music)
+	add_child(realm_vortex)
 	AudioServer.add_bus_effect(0,AudioEffectLimiter.new())
 	get_tree().auto_accept_quit=false
 	get_window().focus_exited.connect(lose_focus)
+	get_window().focus_entered.connect(restore_render_rate)
 	if not test_mode and OS.get_cmdline_user_args().has("--demo"):
 		latest=preload("res://modes/demo.gd").make(roster)
 		if latest.is_empty():
@@ -77,13 +83,18 @@ func update_music(dt:float)->void:
 	elif speech.remaining>0: level-=6.0
 	music.volume_db=move_toward(music.volume_db,level,dt*(690.0 if level<music.volume_db else 56.0))
 
+func restore_render_rate()->void:
+	if not test_mode: Engine.max_fps=60
+
 func lose_focus()->void:
+	if not test_mode and not lobby.open and not OS.has_feature("web"): Engine.max_fps=15
 	pad.clear()
 	held_edges=[0,0]
 	if screen==Screen.DUEL and not test_mode and not lobby.open:
 		goto(Screen.PAUSE)
 
 func _process(dt:float)->void:
+	realm_vortex.monitor_frame(dt)
 	lobby.poll(self)
 	if OS.has_feature("web"):
 		web_check-=dt
