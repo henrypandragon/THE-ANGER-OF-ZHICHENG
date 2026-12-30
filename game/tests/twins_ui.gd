@@ -43,6 +43,8 @@ func run()->void:
 	await snap("guoshi_wings")
 	# The attack stage and temporary defense timer should coexist on the HUD.
 	app.duel.sim.fighters[1].x=M.Sim.MAX_X
+	for frame in M.Sim.Twins.INTRO: app.advance_match(0,0)
+	expect(app.duel.sim.fighters[0].intro_ticks==0,"descent portrait finishes")
 	for rank in [2,3]:
 		for frame in 86: app.advance_match(0,0)
 		app.advance_match(B.DOWN|B.I,0)
