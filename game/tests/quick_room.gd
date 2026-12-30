@@ -1,6 +1,5 @@
 extends "res://tests/ui_run.gd"
 const Cloud=preload("res://net/peer_cloud.gd")
-const Room=preload("res://net/room.gd")
 
 func run():
 	display=DisplayServer.get_name()!="headless"
@@ -17,9 +16,11 @@ func run():
 	expect(lobby.open and lobby.quick and lobby.code.visible and not lobby.url.visible,"no address required")
 	expect(Cloud.normalize(" abC-234 ")=="ABC234","code normalization")
 	expect(Cloud.normalize("ABC#2A")=="" and Cloud.normalize("ABCDO1")=="","invalid code")
-	lobby.clean_input(lobby.SITE+"#room=abc234")
+	lobby.code.text=lobby.SITE+"#room=abc234"
+	lobby.code.text_changed.emit(lobby.code.text)
 	expect(lobby.code.text=="ABC234","paste invitation")
-	lobby.clean_input("ABC2345")
+	lobby.code.text="ABC2345"
+	lobby.code.text_changed.emit(lobby.code.text)
 	lobby.action(app,"join")
 	expect(not lobby.net.room.pending,"extra digits do not join another room")
 	lobby.code.text="IO0000"
