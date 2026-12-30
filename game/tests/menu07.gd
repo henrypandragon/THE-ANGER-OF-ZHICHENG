@@ -8,7 +8,8 @@ func run()->void:
 	app.silent=true
 	app.data=App.Profile.new(out_dir+"isolated07.cfg")
 	root.add_child(app)
-	app.pointer("row6")
+	app.pointer("row0")
+	app.pointer("row3")
 	app.pointer("hero1")
 	app.choose_seat(1)
 	app.pointer("hero4")

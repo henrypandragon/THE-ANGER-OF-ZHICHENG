@@ -5,12 +5,13 @@ const RAM=B.RIGHT|B.U
 
 func _initialize()->void:
 	var sequences=[
-		[B.J,B.J,RAM,B.I],[B.J,B.UP|B.J,B.K,B.J,B.J,B.DOWN|B.J],
+		[B.J,B.J,RAM,B.I],[B.J,B.J,B.J,B.J],
 		[B.RIGHT|B.J,FIRE,B.U],[B.J,B.J,B.J,B.UP|B.I],[B.O,RAM,ULT],[B.SPEC,RAM,B.J,B.J,FIRE]
 	]
 	for route in sequences:
 		var s=fight(2,0)
 		s.fighters[0].power=300
+		s.fighters[0].ring=1000
 		var ids:=[]
 		for cmd in route:
 			match cmd:
@@ -71,6 +72,7 @@ func _initialize()->void:
 	for choice in ["guard","parry","dodge","jump","miss","hit"]:
 		s=fight(2,4,0,960 if choice=="miss" else 227)
 		s.fighters[0].power=300
+		s.fighters[0].ring=1000
 		var cues:=[]
 		for tick in 205:
 			var defense:=0
@@ -90,7 +92,7 @@ func _initialize()->void:
 				check(later==s.snapshot(),"cinematic rollback")
 				s.restore(snap)
 		print(choice," ",cues)
-		check(s.fighters[0].power==0 and s.dance.is_empty(),"spend once and finish")
+		check(s.fighters[0].ring==0 and s.fighters[0].power==300 and s.dance.is_empty(),"spend once and finish")
 		check(cues.size()==(8 if choice=="hit" else 0) and s.score[0].damage==(536 if choice=="hit" else (268 if choice=="guard" else 0)),"PVC "+choice)
 	for tier in 3:
 		var m=Match.new(packs,[2,2],tier,Match.SOLO)

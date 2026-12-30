@@ -40,20 +40,25 @@ var seed_base:=0
 var last_combo:=[0,0]
 var combo_until:=[0,0]
 
-func _init(roster:Array,pick:Array,difficulty:int,kind:int,source:Array=[]):
+func _init(roster:Array,pick:Array,difficulty:int,kind:int,source:Array=[],shared_seed:=0):
 	packs=roster
 	ids=pick.duplicate()
 	tier=2 if kind==ENDLESS else difficulty
 	mode=kind
 	archive=source if kind==REPLAY else []
 	stats=[Sim.blank(),Sim.blank()]
-	seed_base=randi_range(1,100000)
+	seed_base=shared_seed if shared_seed>0 else randi_range(1,0xffffff)
 	begin_round()
 
 func begin_round()->void:
 	round_no+=1
 	session=Session.new(packs,ids[0],ids[1],mode==LAB)
 	sim=session.sim
+	var roll_seed:=seed_base+round_no*100003
+	if mode==REPLAY:
+		roll_seed=archive[round_no-1].seed if archive[0] is Dictionary and archive[0].has("seed") else sim.crit_seed
+	sim.seed_crits(roll_seed)
+	session.base=sim.snapshot()
 	if mode==ENDLESS:
 		sim.endless=true
 		sim.fighters[1].power=300
@@ -66,7 +71,8 @@ func begin_round()->void:
 	session.providers=[human_one,opponent]
 	if mode==REPLAY:
 		if archive[0] is Dictionary:
-			sim.restore(archive[0].state)
+			if archive[0].has("state"): sim.restore(archive[0].state)
+			else: timeline=archive[round_no-1].inputs
 		else: timeline=archive[round_no-1]
 	intro=0 if mode==LAB else (88 if mode!=REPLAY else 34)
 	outro=0
@@ -183,7 +189,7 @@ func step(a:int,b:int,by_frame:=false)->void:
 				if k=="seen": continue
 				if k in ["best","peak"]: stats[i][k]=maxi(stats[i][k],sim.score[i][k])
 				else: stats[i][k]+=sim.score[i][k]
-		if mode not in [ENDLESS,REPLAY]: archive.append(session.inputs)
+		if mode not in [ENDLESS,REPLAY]: archive.append({"inputs":session.inputs,"seed":sim.crit_seed})
 		outro=93
 
 func recap()->Dictionary:

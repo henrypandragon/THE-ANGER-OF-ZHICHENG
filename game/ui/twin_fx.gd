@@ -46,7 +46,7 @@ static func stage(s,sim,f,pos:Vector2)->void:
 	var m=sim.move_of(f)
 	var age:int=f.age
 	match m.kind:
-		"summon":
+		"summon","call":
 			if age<12: return
 			var hand:=pos+Vector2(52*f.dir,0)
 			if age<25:
@@ -54,10 +54,10 @@ static func stage(s,sim,f,pos:Vector2)->void:
 				glyphs(s,Vector2.ZERO,85+6*(age-12),age*0.082,GOLD)
 				s.world()
 				s.ground_sparks(hand,-f.dir,(age-12)/13.0,true)
-			if age<m.start:
-				var foe=sim.fighters[1-f.seat]
+			if m.kind=="summon" and age<m.start:
+				var foe=sim.target(f)
 				draw_summon(s,Vector2(foe.x,foe.y),age-12)
-		"ink_cut":
+		"ink_cut","specter":
 			var origin:=Vector2(f.cut_origin)+Vector2(365*f.cut_dir,-117)
 			s.world(origin,0,Vector2(-f.cut_dir,1))
 			horizontal_cut(s,age+26)
@@ -84,8 +84,9 @@ static func stage(s,sim,f,pos:Vector2)->void:
 				var distance:=clampf((sim.fighters[1-f.seat].x-f.x)*f.dir-167,-45,220)
 				var root:Vector2=pos+Vector2(lerpf(-116,distance,advance)*f.dir,0)
 				var cel:=88 if age<12 else (89 if age<18 else (36 if age<22 else 37))
+				if not f.dragon: cel=88+mini(age/6,3)
 				var opacity:=smoothstep(0,5,age)*smoothstep(33,26,age)
-				s.Actors.draw_actor(s,s.roster[f.id],cel,root,s.Actors.FIGHT_SCALE,-f.dir if age<16 else f.dir,Color(1,1,1,opacity))
+				s.Actors.draw_actor(s,s.roster[f.id],cel,root,s.Actors.FIGHT_SCALE,-f.dir if age<16 else f.dir,Color(1,1,1,opacity),not f.dragon)
 				if age>=22: slash(s,root+Vector2(f.dir*135,-115),-0.07*f.dir,122,ICE,opacity*0.52)
 		_:
 			var dt:int=age-m.start

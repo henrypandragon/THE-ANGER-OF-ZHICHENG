@@ -29,6 +29,42 @@ const BASE=[
 	["O + U",0.40,6,5,17,167,7,0,4,"cut",15]
 ]
 
+const UTILITY={
+	"mark":["易位","命中留印后瞬移至对手身后，1.5 秒内追击命中，6 秒内攻击 ×1.15、暴击率升至 50%。"],
+	"ammo":["装填","补满枪剑弹药，远程射击消耗弹药。"],
+	"roar":["战吼","地面蓄势 0.6 秒，可打断。6 秒内拳尺伤害 +12%、跑速 +10%、暴击率升至 30%，火浪更远。冷却 15 秒。"],
+	"shengjun":["整理教案","强化下次粉笔投掷，射程增加 300。冷却 10 秒。"],
+	"saber":["风王疾步","向前快速突进，短暂无敌。冷却 5 秒。"],
+	"guoshi":["穿身墨步","穿过对手切换位置，短暂无敌。冷却 4 秒。"]
+}
+const BASIC={
+	"mark":"释放雷印攻击。命中后可按空格易位，也可继续攻击带印目标回血。",
+	"ammo":"消耗一发弹药远程射击。弹药耗尽时按空格装填。",
+	"roar":"召出戒尺横扫。下 + U 使出「我放火」，火浪沿平台向前推进。",
+	"shengjun":"向前掷出粉笔，命中叠毒。先整理教案可扩大威胁范围。",
+	"saber":"以风刃切入中距离，命中后可衔接特殊技。",
+	"guoshi":"地面拍地召出一只奶龙，召唤全程霸体。生命 2000，每秒流失 100，可被攻击，不回血。可被敌人锁定，己方限一只，变身后保留。"
+}
+static func configure(pack:Dictionary)->void:
+	var dragon:bool=pack.has("move_multiplier")
+	var utility:Array=["弹跳扑进","弹跳向前扑进。冷却 3 秒。"] if dragon else UTILITY[pack.trait]
+	pack.utility={"name":utility[0],"desc":utility[1]}
+	pack.basic={"name":pack.moves[13].name,"desc":"瞬移至对手面前，蓄力冲拳，可被打断。冷却 5 秒。" if dragon else BASIC[pack.trait]}
+	pack.visible_moves=[]
+	for skill in [pack.ultimate,pack.get("awakened",{})]:
+		if skill and not "霸体" in skill.desc: skill.desc+=" 施放全程霸体，仍会受到伤害。"
+	for id in pack.moves.size():
+		if id in [4,5,14] or (pack.trait=="guoshi" and id in [15,16,17,18,23]): continue
+		pack.visible_moves.append(id)
+	pack.routes=["J → J → J → J","J → J → 上 I","防反 → 前 U → 下 I"]
+	match pack.trait:
+		"mark": pack.routes.append("U → 空格 → J → J")
+		"ammo": pack.routes.append("I → J → J → J")
+		"roar": pack.routes.append("空格 → J → J → 前 U → I")
+		"shengjun": pack.routes.append("I → J → J → 下 I")
+		"saber": pack.routes.append("下 I → 前 U → J")
+		"guoshi": pack.routes.append("I → J  瞬身崩拳" if dragon else "I → J  瞬身横斩")
+
 static func build(packs:Array=PACKS)->Array:
 	var result: Array=[]
 	var ids: Dictionary={}
@@ -58,7 +94,7 @@ static func build(packs:Array=PACKS)->Array:
 			var r=BASE[i]
 			var move={"name":pack.names[i],"cmd":r[0],"ratio":r[1],"start":r[2],"active":r[3],
 				"end":r[4],"reach":r[5],"push":r[6],"lift":r[7],"step":r[8],"kind":r[9],"pose":r[10],
-				"cost":100 if i==19 else (300 if i==21 else 0),"rounds":0,"effect":""}
+				"cost":100 if i==19 else 0,"rounds":0,"effect":""}
 			if pack.trait=="ammo":
 				if i in [13,16,17,18]:
 					move.rounds=1
@@ -77,7 +113,8 @@ static func build(packs:Array=PACKS)->Array:
 			if i in pack.get("overrides",{}):
 				move.merge(pack.overrides[i],true)
 			# Apply form scaling once so the command list and simulation share the same ratios.
-			if pack.has("move_multiplier"):
+			move.resource="ultimate" if i==21 else ("power" if move.cost else "free")
+			if pack.has("move_multiplier") and i not in [13,19,21]:
 				move.ratio=snappedf(move.ratio*pack.move_multiplier,0.001)
 			assert(move.ratio>=0.0 and not move.has("damage"))
 			pack.moves.append(move)
@@ -89,5 +126,6 @@ static func build(packs:Array=PACKS)->Array:
 			var alt:Dictionary=profile.merged(profile.alternate,true)
 			alt.erase("alternate")
 			pack.dragon=build([alt])[0]
+		configure(pack)
 		result.append(pack)
 	return result

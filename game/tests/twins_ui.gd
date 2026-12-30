@@ -12,6 +12,7 @@ func run()->void:
 	app.pointer("hero5")
 	await snap("guoshi_archive")
 	key(KEY_1)
+	key(KEY_1)
 	await snap("guoshi_passive")
 	expect(app.folio.expanded==0 and "三度爆血" in app.folio._details[0].desc,"blood passive")
 	key(KEY_TAB)
@@ -36,8 +37,8 @@ func run()->void:
 	app.picks=[5,1]
 	app.new_match()
 	key(KEY_F9)
-	expect(app.duel.sim.fighters[0].hp==1599,"lab preset")
-	app.advance_match(B.DOWN|B.I,0)
+	expect(app.duel.sim.fighters[0].hp==1119,"lab preset")
+	app.advance_match(0,0)
 	expect(app.duel.sim.fighters[0].dragon,"lab transformation")
 	await snap("guoshi_wings")
 	# The attack stage and temporary defense timer should coexist on the HUD.

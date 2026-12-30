@@ -1,7 +1,7 @@
 extends RefCounted
 const B=preload("res://combat/buttons.gd")
 const ACTIONS=[B.J,B.U,B.K,B.L,B.O,B.SPEC,B.I,B.DOWN|B.I,B.L|B.O]
-const NAMES=["攻","技","跳","闪","防","专属","特殊","大招","脱连"]
+const NAMES=["攻","技","跳","闪","防","专属","特殊","大招","脱困"]
 const CENTERS=[Vector2(1622,788),Vector2(1803,698),Vector2(1802,865),Vector2(1438,837),Vector2(1450,660),Vector2(1570,531),Vector2(1734,518),Vector2(1811,355),Vector2(1386,490)]
 const RADII=[96,79,75,73,77,65,71,70,65]
 const LAB=["假人","判定","复位","录制","循环","暂停","单帧","能量"]
@@ -69,8 +69,7 @@ func drag(id:int,pos:Vector2)->void:
 		var travel:Vector2=pos-t.origin
 		if travel.length()<48*scale_factor: return
 		if absf(travel.y)>absf(travel.x):
-			if travel.y<0: t.mask=B.LAUNCH if t.index==0 else B.ANTI_AIR
-			else: t.mask|=B.DOWN
+			if travel.y>0: t.mask|=B.DOWN
 		elif travel.x>0 and t.index==0: t.mask=B.HEAVY
 		else: t.mask|=B.LEFT if travel.x<0 else B.RIGHT
 		t.delay=0
@@ -133,7 +132,7 @@ func paint(page)->void:
 	if page.mode==page.Match.LAB:
 		if page.picks[0]==5:
 			page.plate(Rect2(1539,364,138,76),Color("0a111bce"),7)
-			page.label("复原" if page.duel.sim.fighters[0].low_lab else "残血",1608,414,30,COLOR,true)
+			page.label("复原" if page.duel.sim.fighters[page.local_seat].low_lab else "残血",1608,414,30,COLOR,true)
 		for i in 8:
 			var x:=384+i*144
 			page.plate(Rect2(x+3,364,138,76),Color("0a111bce"),7)
@@ -152,10 +151,22 @@ func paint(page)->void:
 		var pos:=center(i)
 		var radius:float=RADII[i]*scale_factor
 		var pressed:=touches.values().any(func(t): return t.index==i)
+		var cd:int=f.burst_cd if i==8 else (f.wrath_cd if i==1 and f.dragon else (f.summon_cd if i==6 and f.id==5 and not f.dragon else 0))
+		if cd>0:
+			page.draw_circle(pos,radius,Color(0.12,0.14,0.17,opacity))
+			page.draw_arc(pos,radius-4,-PI/2,-PI/2+TAU*(1.0-cd/(480.0 if i==8 else (300.0 if i==1 else 360.0))),48,Color("acb9c9"),6,true)
+			page.label("%.1f"%(cd/60.0),pos.x,pos.y+11,32,Color("b6bac1"),true)
+			continue
 		var charged:bool=(i==7 and page.duel.sim.ultimate_ready(f)) or (i==8 and f.power>=100 and f.stun and f.combo) or (i==0 and f.chase)
 		var lit:=pressed or charged
+		var disabled:bool=(i==8 or i==6) and f.power<100 or i==7 and f.ring<1000 or i==1 and f.id==5 and not f.dragon and (f.power<300 or not page.duel.sim.allies[f.seat].is_empty())
+		if disabled: lit=false
 		page.draw_circle(pos,radius,Color(Color("ae3017") if lit else Color("0c1728"),opacity))
 		page.draw_arc(pos,radius,0,TAU,48,Color(COLOR if lit or i>=6 else Color("d5e3eb"),opacity),6 if lit else 3,true)
-		if i>=6: page.draw_arc(pos,radius-10,-PI/2,PI*0.67,28,edge,2,true)
-		var size:=int((50 if i<5 else 33)*scale_factor)
-		page.label("追" if i==0 and f.chase else NAMES[i],pos.x,pos.y+size*0.34,size,Color(Color.WHITE,minf(1,opacity+0.22)),true)
+		if i==7 and f.ring: page.draw_arc(pos,radius-8,-PI/2,-PI/2+TAU*f.ring/1000.0,48,Color("ff9634"),6,true)
+		var title:String=NAMES[i]
+		if i==0 and f.chase: title="追"
+		if i==1 and f.id==5: title="冲拳" if f.dragon else "召唤"
+		if i==6 and f.id==5: title="剑袭" if f.dragon else "通灵"
+		var size:=int((50 if title.length()==1 else 33)*scale_factor)
+		page.label(title,pos.x,pos.y+size*0.34,size,Color(Color('98a1ad') if disabled else Color.WHITE,minf(1,opacity+0.22)),true)

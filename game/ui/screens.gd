@@ -1,9 +1,12 @@
 extends "res://ui/arena.gd"
 
-enum Screen { HOME, PICK, DUEL, PAUSE, MOVES, RECORDS, OPTIONS, RESULT, KEYS, THEATER, ARCHIVE }
+enum Screen { HOME, PICK, DUEL, PAUSE, MOVES, RECORDS, OPTIONS, RESULT, KEYS, THEATER, ARCHIVE, OFFLINE }
 const Endless=Sim.Endless
-const HOME_NAMES=["单人对战","训练模式","双人对战","角色档案","战斗记录","游戏设置","无尽挑战","退出游戏"]
-const HOME_EN=["ARCADE","TRAINING","VERSUS","FIGHTERS","RECORDS","OPTIONS","ENDLESS","EXIT"]
+const HOME_NAMES=["单机模式","联机模式","按键招式","角色档案","战斗记录","游戏设置","退出游戏"]
+const HOME_EN=["OFFLINE","ONLINE   /   N","COMMANDS","FIGHTERS","RECORDS","OPTIONS","EXIT"]
+const LOCAL_NAMES=["单人对战","训练模式","双人对战","无尽挑战"]
+const LOCAL_EN=["ARCADE","TRAINING","VERSUS","ENDLESS"]
+const LOCAL_MODES=[Match.SOLO,Match.LAB,Match.LOCAL,Match.ENDLESS]
 const ANIM_NAMES=["待机","预备","架刀","攻击","后坐","收势","奔跑","跨步","腾空","受击","挑斩","下扫","蓄力","正斩","回斩","突刺","空劈","终结"]
 const LEVELS=["静音","极低","低","中低","适中","中","中高","较高","高","强","最大"]
 var screen:=Screen.HOME
@@ -40,7 +43,7 @@ func _draw()->void:
 		embers(ambient)
 		leaves(ambient)
 		match screen:
-			Screen.HOME: home_screen()
+			Screen.HOME,Screen.OFFLINE: home_screen()
 			Screen.MOVES: command_screen()
 			Screen.RECORDS: record_screen()
 			Screen.RESULT: result_screen()
@@ -56,21 +59,33 @@ func home_screen()->void:
 	label("ZHICHENG",115,207,70)
 	line(91,250,559,250,Color("947757"))
 	diamond(563,250,6,GOLD)
-	for i in HOME_NAMES.size():
-		var y:=317+i*83
+	var offline:=screen==Screen.OFFLINE
+	var names:=LOCAL_NAMES if offline else HOME_NAMES
+	var english:=LOCAL_EN if offline else HOME_EN
+	if offline:
+		button("back","‹    返回首页",Rect2(93,830,244,68),hover=="back",26)
+		label("单机模式     /     O F F L I N E",101,310,24,GOLD)
+	else:
+		line(99,489,553,489,Color("94775793"))
+		diamond(561,489,4,GOLD)
+	for i in names.size():
+		var big:=offline or i<2
+		var y:=402+i*104 if offline else (333+i*99 if big else 565+(i-2)*81)
 		var active:=cursor==i
-		hot("row%d"%i,Rect2(72,y-54,562,79))
+		var full:=not offline and i==6 and OS.has_feature("web")
+		var h:=86 if big else 70
+		hot("row%d"%i,Rect2(72,y-h*0.5-14,559,h))
 		if active:
-			stroke(78,y-47,528,72,Color("b92512"))
-			diamond(107,y-13,10,IVORY)
-			diamond(107,y-13,5,RED)
-		else: diamond(107,y-13,4,Color("b08962"))
-		var diff:=15 if active else 0
-		label("切换全屏" if i==7 and OS.has_feature("web") else HOME_NAMES[i],139+diff,y,37 if active else 33,IVORY if active else Color("d6ccbc"))
-		label("FULLSCREEN" if i==7 and OS.has_feature("web") else HOME_EN[i],367+diff,y-4,18,IVORY if active else Color("ad9d8c"),false,true)
+			stroke(80,y-h*0.5-14,524,h,Color("b92512"))
+			diamond(107,y-14,10,IVORY)
+			diamond(107,y-14,5,RED)
+		else: diamond(107,y-14,5 if big else 3,Color("b08962"))
+		var diff:=12 if active else 0
+		label("切换全屏" if full else names[i],139+diff,y,42 if big else 31,IVORY if active or big else Color("d6ccbc"))
+		label("FULLSCREEN" if full else english[i],363+diff,y-6,18,IVORY if active else Color("c7ae8d"),false,true)
 	box(Rect2(98,957,6,25),RED)
 	label("点击选项进入    /    设置可调整触控" if OS.has_feature("web") and data.touch.enabled else "↑ ↓   选择      Enter   确认      F11   全屏",123,979,23,DIM)
-	label("玩法测试    /    "+str(ProjectSettings.get_setting("application/config/version"))+"           L   许可信息",98,1028,20,Color("c5b192"))
+	label("正式版    /    v"+str(ProjectSettings.get_setting("application/config/version"))+"           L   许可信息",98,1028,20,Color("c5b192"))
 	box(Rect2(1762,744,65,250),Color("090f16ed"))
 	draw_rect(Rect2(1768,750,53,238),Color("b48e59"),false,1.5)
 	for i in 4: label("第七码头"[i],1794,803+i*51,29,IVORY,true)
@@ -83,14 +98,14 @@ func pick_screen()->void:
 func translate_keys(text:String,seat:int=0)->String:
 	var names=data.names(seat)
 	if seat==0:
-		text=text.replace("上 J","{launch}").replace("上 U","{anti}").replace("上 I","{two}")
+		text=text.replace("上 I","{two}")
 	var source=["J","K","L","U","I","O","空格"]
 	for i in 7:
 		text=text.replace(source[i],"{%s}"%i)
 	for i in 7:
 		text=text.replace("{%s}"%i,names[i+4])
 	if seat==0:
-		text=text.replace("{launch}",names[2]).replace("{anti}",names[11]).replace("{two}",names[12])
+		text=text.replace("{two}",names[12])
 	return text
 
 func ratio_label(pack:Dictionary,index:int)->String:
@@ -114,31 +129,36 @@ func command_screen()->void:
 		label("P2",798,284,29,IVORY,true)
 		var k1=data.names(0)
 		var k2=data.names(1)
-		k2.append_array([k2[2]+" + "+k2[7],k2[2]+" + "+k2[8]])
-		k2[2]+=" + "+k2[4]
-		for i in B.NAMES.size():
-			var y:=344+46*i
-			label(B.NAMES[i],138,y,26,IVORY)
-			label(k1[i],559,y,25,GOLD,true)
-			label(k2[i],798,y,25,GOLD,true)
+		var k:Array=k1
+		var lines:Array=B.SLOTS[0].duplicate()
+		lines.append_array([-1,-2])
+		for n in lines.size():
+			var i:int=lines[n]
+			var y:=344+46*n
+			var combo:=i<0
+			label(("脱困" if i==-1 else "大招") if combo else B.NAMES[i],138,y,26,IVORY)
+			for seat in 2:
+				k=k2 if seat else k1
+				var key:String=k[6]+" + "+k[9] if i==-1 else (k[3]+" + "+k[8] if i==-2 else (k[2]+" + "+k[8] if seat and i==12 else k[i]))
+				label(key,798 if seat else 559,y,22 if key.length()>8 else 25,GOLD,true)
 		label("实战要点",1012,284,34,GOLD)
 		var help=[
-			"按方向转身，O + 后 + J 或 U 可后撤出招。",
 			"K 跳跃，空中再按一次二段跳。下 + K 穿台。",
-			"命中后按 L 冲刺取消，挑空后按 K 追击。倒地按 K 受身。",
-			"按 O 的前 %d 帧可触发%s，接前 + U。"%[pack.get("parry_frames",Sim.PARRY_FRAMES),pack.get("parry_name","防反")],
-			"格挡承伤 50%，可致死。J + U 破防，O + L 脱连。",
-			"普通 J 或 U 命中后接 上 I，派生重击不耗能。",
-			"I 消耗一格。下 + I 消耗两格，生命须低于 50%。" if pack.moves[21].cost==200 else "I 消耗一格。满三格时按 下 + I，耗尽能量施放大招。",
-			pack.hint
+			"命中后按 L 冲刺取消，倒地按 L 受身。",
+			"O 格挡承伤 50%，可致死。完美格挡免伤。",
+			"被连击时同按 L + O 脱困，消耗一格，冷却 8 秒。",
+			"J + U 破防，普通攻击命中接 上 I 派生重击。",
+			"U 召唤消耗三格，空格免费。" if dossier==5 and not preview_form else "U 与空格不耗能量。",
+			"I 消耗一格。下 + I 消耗独立橙环，全程霸体。",
+			"攻击命中积攒橙环，打在防御上也能获得少量。"
 		]
 		for i in help.size(): label(translate_keys(help[i]),1014,345+57*i,25,IVORY)
 		if OS.has_feature("web") and data.touch.enabled:
-			label("攻 / 技 上滑挑空 / 对空，下滑出下段，攻右滑派生重击",1014,844,25,GOLD)
+			label("攻右滑派生重击，技下滑出变招。脱困变灰时正在冷却",1014,844,25,GOLD)
 			label("攻和技同按破防，摇杆下 + 跳落台。双人需外接第二套输入",1014,893,23,GOLD)
 			return
 		label("手柄   十字键 / 左摇杆移动   X 攻击   A 跳跃   B 冲刺",1014,844,23,GOLD)
-		label("Y 技能    RB 特殊技    LB 防御    按右摇杆用专属",1014,893,23,GOLD)
+		label("Y 技能    RB 特殊技    LB 防御    左摇杆按下重击   右摇杆按下专属",1014,893,23,GOLD)
 	else:
 		for col in 2:
 			var x:=110+529*col
@@ -146,7 +166,9 @@ func command_screen()->void:
 			label("招式",x+190,268,24,GOLD)
 			label("倍率",x+402,268,24,GOLD)
 			for row in 12:
-				var index:=12*col+row
+				var at:=12*col+row
+				if at>=pack.visible_moves.size(): break
+				var index:int=pack.visible_moves[at]
 				var m=pack.moves[index]
 				var y:=323+row*53
 				if row%2==0: box(Rect2(x-8,y-36,497,47),Color("202837c5"))
@@ -161,7 +183,7 @@ func command_screen()->void:
 			label("%02d"%(i+1),1246,338+75*i,23,GOLD)
 			var route=translate_keys(pack.routes[i])
 			label(route,1304,338+75*i,24 if route.length()<26 else 18,IVORY)
-		label(translate_keys(pack.hint),1246,833,24,pack.accent)
+		label(translate_keys("受击中 L + O 脱困  ·  一格  /  8 秒"),1246,833,24,pack.accent)
 		label("倍率以攻击力为基准，连击时伤害衰减。",1246,896,23,DIM)
 		if dossier in [4,5]: button("form","F    "+("基础形态" if preview_form else ("奶蛙龙形" if dossier==5 else "真名解放")),Rect2(1520,219,276,64),preview_form,23)
 	label("← →   换人        Enter   切页        F8   动作分解        Esc   返回",960,1026,24,IVORY,true)
@@ -353,13 +375,14 @@ func bindings_screen()->void:
 	header("玩家 %d 按键"%(keyseat+1),"B I N D I N G S")
 	box(Rect2(133,227,1653,660),Color("080f1af1"))
 	var names=data.names(keyseat)
-	var rows:int=(names.size()+1)/2
-	for i in names.size():
-		var x:=214+(i/rows)*811
-		var y:=306+(i%rows)*(86 if rows==7 else 98)
+	var rows:int=6
+	for i in B.SLOTS[keyseat].size():
+		var slot:int=B.SLOTS[keyseat][i]
+		var x:int=214+(i/rows)*811
+		var y:int=306+(i%rows)*(86 if rows==7 else 98)
 		if i==cursor: stroke(x-10,y-48,619,71,Color("96281c"))
 		hot("row%d"%i,Rect2(x-20,y-51,720,81))
-		label("上" if keyseat==1 and i==2 else B.NAMES[i],x+46,y,32)
-		label("按下新按键" if capture==i else names[i],x+447,y,29,GOLD,true)
+		label(B.NAMES[slot],x+46,y,32)
+		label("按下新按键" if capture==slot else names[slot],x+447,y,29,GOLD,true)
 	label("Enter 开始设置    ·    按键重复将自动互换    ·    Esc 取消",960,966,24,IVORY,true)
 	label("功能键、回车、Tab 和 Esc 留给界面操作",960,1019,21,DIM,true)

@@ -16,25 +16,26 @@ func thresholds()->void:
 	var f=s.fighters[0]
 	check(f.hp==3200 and f.power==100 and s.stats(f).def==106,"initial")
 	f.power=300
-	f.hp=1600
-	s.step(SUPER,0)
+	f.ring=1000
+	f.hp=1120
+	s.step(0,0)
 	check(not f.dragon and f.power==300,"strict threshold")
 	s.step(0,0)
-	f.hp=1599
-	s.step(SUPER,0)
-	check(f.hp==2239 and f.power==100 and f.dragon and f.dragon_defense==900,"instant heal")
+	f.hp=1119
+	s.step(0,0)
+	check(f.hp==1119 and f.power==300 and f.dragon and f.dragon_defense==900,"no instant heal")
 	check(s.armored(f) and f.x==976 and f.y==Sim.FLOOR-520 and is_equal_approx(s.stats(f).atk,201.25) and is_equal_approx(s.stats(f).def,116.6),"above opponent")
 	advance(s,30)
 	check(s.score[0].damage==roundi(201.25*3.50),"single enhanced dive")
 	advance(s,884)
 	check(f.dragon_defense==1 and f.y==Sim.FLOOR and not f.descent,"899 active ticks")
 	s.step(0,0)
-	check(f.dragon and not f.dragon_defense and s.stats(f).atk==201.25 and s.stats(f).def==106 and f.hp==2239+15*32,"permanent form")
+	check(f.dragon and not f.dragon_defense and s.stats(f).atk==201.25 and s.stats(f).def==106 and f.hp==1119+15*48,"permanent form")
 	var ai=fight(1,5)
 	ai.endless=true
 	var g=ai.fighters[1]
 	g.power=300
-	ai.damage(ai.fighters[0],g,1600)
+	ai.damage(ai.fighters[0],g,2080)
 	check(not ai.can_transform(g),"endless threshold")
 	ai.damage(ai.fighters[0],g,1)
 	ai.step(0,SUPER)
@@ -150,17 +151,18 @@ func armor()->void:
 			var s=fight(id,3)
 			var f=s.fighters[0]
 			f.power=300
-			if id==5: f.hp=1599
+			f.ring=1000
+			if id==5: f.hp=1119
 			s.step(SUPER,0)
 			f.age=age
 			f.eye_cd=120 # Test armor independently of automatic parry.
 			var hp:int=f.hp
 			s.strike(s.fighters[1],f,19)
-			var expected:bool=id in [1,5] or age>=30
+			var expected:bool=true
 			check((f.act==21)==expected and f.hp<hp and (not f.seal)==expected,"interrupt %d / %d"%[id,age])
 	var s=fight(5,1,Sim.MIN_X,Sim.MAX_X)
 	var v=s.fighters[1]
-	v.power=300
+	v.ring=1000
 	v.eye_cd=120
 	s.step(B.I,SUPER)
 	advance(s,24)
@@ -172,6 +174,7 @@ func duet()->void:
 		var f=s.fighters[0]
 		f.dragon=true
 		f.power=300
+		f.ring=1000
 		s.step(SUPER,0)
 		advance(s,27,0,B.O if block else 0)
 		check(s.dance.is_empty()==block,"lock on hit only")
@@ -182,8 +185,8 @@ func duet()->void:
 	var s=fight(5,1)
 	var f=s.fighters[0]
 	f.dragon=true
-	s.step(B.I,0)
-	check(absi(f.x-s.fighters[1].x)==270 and not f.power,"wrath warp")
+	s.step(B.U,0)
+	check(absi(f.x-s.fighters[1].x)==270 and f.power==100 and f.wrath_cd==300,"wrath warp")
 	s.strike(s.fighters[1],f,0)
 	check(f.stun and f.act==-1 and not f.summon_cd,"interrupt punch")
 
@@ -192,23 +195,25 @@ func blood()->void:
 	var s=series.sim
 	var f=s.fighters[0]
 	var d=s.fighters[1]
-	f.hp=1599
+	f.hp=1120
 	f.power=200
 	advance(s,60)
-	check(f.hp==1599 and not Sim.Twins.blood_rank(f),"no human regeneration")
-	s.step(SUPER,0)
+	check(f.hp==1120 and not Sim.Twins.blood_rank(f),"no human regeneration")
+	f.hp=1119
+	s.step(0,0)
 	d.x=Sim.MAX_X
 	advance(s,59)
-	check(f.hp==2239 and f.regen_ticks==59,"dragon waits a full second")
+	check(f.hp==1119 and f.regen_ticks==59,"dragon waits a full second")
 	s.step(0,0)
-	check(f.hp==2271 and s.stats(f).atk==201.25,"first heal and rank one")
+	check(f.hp==1167 and s.stats(f).atk==201.25,"first heal and rank one")
 	advance(s,90)
 	for rank in [2,3,3]:
 		f.power=300
+		f.ring=1000
 		var guard:int=f.dragon_defense
 		s.step(SUPER,0)
 		var atk:float=175*(100+15*rank)/100.0
-		check(f.power==0 and Sim.Twins.blood_rank(f)==rank,"rank on cast")
+		check(f.power==300 and not f.ring and Sim.Twins.blood_rank(f)==rank,"rank on cast")
 		check(f.cast_attack==atk*100 and s.stats(f).atk==atk,"new rank applies immediately")
 		check(f.dragon_defense==guard-1,"defense not refreshed")
 		s.step(0,0)
@@ -219,7 +224,7 @@ func blood()->void:
 	var snap=s.snapshot()
 	var hp:int=f.hp
 	advance(s,60)
-	check(f.hp==hp+32,"regen persists after defense")
+	check(f.hp==hp+48,"regen persists after defense")
 	var after=s.snapshot()
 	s.restore(snap)
 	advance(s,60)
@@ -230,5 +235,5 @@ func blood()->void:
 	var kit=packs[5].dragon
 	for id in 24:
 		var base:float=kit.overrides.get(id,{}).get("ratio",Registry.BASE[id][1])
-		check(is_equal_approx(kit.moves[id].ratio,base*1.5),"dragon multiplier %d"%id)
+		check(is_equal_approx(kit.moves[id].ratio,base*(1.0 if id in [13,19,21] else 1.5)),"dragon multiplier %d"%id)
 	check(packs[5].moves[19].ratio==0.75 and packs[5].chase.ratio==1.7,"human ratios intact")

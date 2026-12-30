@@ -88,7 +88,7 @@ func regeneration()->void:
 	check(f.hp==1080,"no regen in base form")
 	f.form_ticks=31
 	f.regen_ticks=29
-	f.power=300
+	f.ring=1000
 	s.step(B.DOWN|B.I,0)
 	advance(s,30)
 	check(f.hp==1119 and f.form_ticks==360,"extension preserves partial tick")

@@ -38,16 +38,16 @@ func run()->void:
 	app.goto(App.Screen.MOVES)
 	app.guide_page=1
 	await snap("guide051")
-	expect(app.translate_keys("上 J → K → 上 U → 上 I → O")=="Q → W → E → R → L","combo instructions")
+	expect(app.translate_keys("K → 上 I → O")=="W → R → L","combo instructions")
 	expect(app.translate_keys("O + 后 J")=="L + 后 J","guard label")
 	for id in app.roster.size():
 		app.picks=[id,0]
-		for entry in [[KEY_Q,4],[KEY_E,14],[KEY_R,-1]]:
+		for entry in [[KEY_Q,-1],[KEY_E,-1],[KEY_R,-1]]:
 			app.new_match()
 			key(entry[0])
 			app.run_tick()
 			expect(app.duel.sim.fighters[0].act==entry[1],"shortcut "+str(entry))
-			expect(app.duel.history[0]==OS.get_keycode_string(entry[0]),"training keys")
+			expect((app.duel.history[0]=="R" if entry[0]==KEY_R else app.duel.history.is_empty()),"training keys")
 	app.new_match()
 	key(KEY_O)
 	expect(not app.held_edges[0] and not app.held_edges[1],"O free")
@@ -94,11 +94,9 @@ func run()->void:
 			if s.fighters[0].connected and s.freeze==0: break
 			s.step(B.J,0)
 		s.step(B.J|B.LAUNCH,0)
-		for n in 22:
-			if s.fighters[0].act==4 and s.fighters[0].connected and s.freeze==0: break
-			s.step(B.J,0)
-		expect(s.score[0].best==2 and s.fighters[0].act==4,"held J to Q")
+		expect(s.fighters[0].act==0 and s.score[0].best==1,"legacy launch input ignored")
 		s.step(B.K,0)
-		expect(not s.fighters[0].ground,"pursuit W")
+		for n in 3: s.step(0,0)
+		expect(not s.fighters[0].ground,"jump cancel")
 	print("KEYS 051 failures ",failures)
 	quit(int(failures>0))

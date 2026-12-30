@@ -24,10 +24,10 @@ a{color:#e2af77;font-size:14px;margin-top:3vh}
 <body>
 <canvas id="canvas" tabindex="0"></canvas>
 <section id="loading">
-<b>PIER 07　 /　 v0.7.0</b><h1>The ANGER OF ZHICHENG</h1>
+<b>PIER 07　 /　 v0.8.0</b><h1>The ANGER OF ZHICHENG</h1>
 <progress id="meter"></progress><p id="note">正在加载战斗资源…</p>
 <button hidden id="start">进入游戏</button>
-<a href="https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/latest/download/The-ANGER-OF-ZHICHENG.exe">下载 Windows 离线版</a>
+<a href="https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/latest" target="_blank" rel="noopener noreferrer">下载 Windows 版</a>
 </section>
 <aside><b>PIER 07</b><h1>请横屏游玩</h1><p>将手机横放，关闭竖屏锁定。</p></aside>
 <script src="$GODOT_URL"></script>
@@ -49,7 +49,7 @@ else try {
     note.textContent=(total && done===total)?'正在准备角色与场景…':'加载中　'+(done/1048576).toFixed(1)+' MB'+(total?' / '+Math.ceil(total/1048576)+' MB':'');
   }}).then(()=>{
     meter.hidden=true;
-    note.textContent=phone?'左侧摇杆移动，攻或技上滑出派生，攻右滑重击。可在设置调整触控。':'A / D 移动　 W 跳跃　 J 攻击　 K 冲刺　 L 防御';
+    note.textContent=phone?'左侧摇杆移动，攻右滑重击，技下滑派生。橙环满可放大招，脱困冷却 8 秒。':'A / D 移动　 W 跳跃　 J 攻击　 K 冲刺　 L 防御　K + L 脱困　S + I 大招';
     start.hidden=false;
     start.onclick=()=>{
       gate.hidden=true; canvas.focus();

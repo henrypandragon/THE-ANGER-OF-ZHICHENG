@@ -51,7 +51,7 @@ static func pose(f:Dictionary,sim)->int:
 		var t:int=f.age
 		match m.kind:
 			"descent": return 80+mini(t/4,6) if not f.ground else (87 if t<32 else 16)
-			"summon":
+			"summon","call":
 				if t<12: return 80+t/3
 				if t<17: return 84
 				if t<20: return 85
@@ -61,7 +61,8 @@ static func pose(f:Dictionary,sim)->int:
 				if t<12: return 110 if t<11 else 111
 				if t<17: return 112 if t<14 else 113
 				return 114 if t<20 else 115
-			"wrath": return 92 if t<9 else (93 if t<15 else (94 if t<23 else 95))
+			"specter": return 88+mini(3,t/6)
+			"wrath","follow_fist": return 92 if t<9 else (93 if t<15 else (94 if t<23 else 95))
 			"twins": return 88+mini(3,t/5) if t<20 else 92+mini(3,(t-20)/4)
 		var base:int=ROWS[f.act]
 		var impact:=3 if f.act in [1,3,11,15,20] else 2

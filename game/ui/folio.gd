@@ -109,21 +109,23 @@ func _swap(page,id:int)->void:
 	current=_load_art(id)
 	transition=1.0 if art_id<0 or not previous or not current else 0.0
 	art_id=id
-	expanded=2 if form_change or id==5 else 1
+	expanded=4 if form_change or id==5 else 0
 	_focus=expanded
 	scroll=0
 	_pack=page.roster[_slot(id)]
 	if id==7: _pack=_pack.dragon
 	_revealed=id==5
 	_ink=Color("ffda86") if _revealed else _pack.accent
-	_details=[_pack.passive,_pack.special,_pack.awakened if _revealed else _pack.ultimate]
+	var finisher:Dictionary=(_pack.awakened if _revealed else _pack.ultimate).duplicate()
+	finisher.desc+=" 攻击命中积攒橙环，满环释放，不消耗三格能量。"
+	_details=[_pack.passive,_pack.basic,_pack.utility,_pack.special,finisher]
 
 func paint(page,id:int,archive:bool,seat:int)->void:
 	_swap(page,id)
 	var selected:int=_slot(id)
 	var keyseat:=1 if not archive and page.mode==page.Match.LOCAL and seat==1 else 0
 	var keys:Array=page.data.names(keyseat)
-	_labels=["自动",keys[8],keys[3]+" + "+keys[8]]
+	_labels=["自动",keys[7],keys[10],keys[8],keys[3]+" + "+keys[8]]
 	page.box(page.CANVAS,NAVY)
 	var t:=smoothstep(0.0,1.0,transition)
 	if previous and t<1: _draw_art(page,previous,id,-swipe_dir*186*t,1.0)
@@ -146,14 +148,14 @@ func paint(page,id:int,archive:bool,seat:int)->void:
 	page.line(1370,122,1850,122,WARM,2)
 	page.box(Rect2(1370,122,6,63),OXBLOOD)
 	page.label("战技档案",1394,164,27,WHITE)
-	page.label("S K I L L S    /    03",1683,162,16,WARM,false,true)
+	page.label("S K I L L S    /    05",1683,162,16,WARM,false,true)
 	page.line(1370,751,1850,751,Color("c6aa7d"),1)
 	page.diamond(1370,751,4,WARM)
 	page.diamond(1850,751,4,WARM)
 	self_modulate.a=0.30+0.7*intro
 	visible=true
 	_layout_rows()
-	for i in 3:
+	for i in 5:
 		var area:Rect2=row_areas[i]
 		area.position+=position
 		if PANEL.intersects(area): page.hot("skill%d"%i,area.intersection(PANEL))
@@ -183,22 +185,21 @@ func _identity(page,id:int,alpha:float,seat:int)->void:
 	page.label(TITLE[id],81,379,25,accent,false,true)
 	page.box(Rect2(81,409,5,28),Color(OXBLOOD,alpha))
 	page.label("真名解放    /    剑气压制" if _revealed else _pack.tag,102,434,24,col)
-	var values:Array=[stats.hp,stats.atk,stats.def]
-	for i in 3:
-		var yy:=513+69*i
-		page.label(["生命值","攻击力","防御力"][i],80,yy,25,col)
-		page.label(["HP","ATK","DEF"][i],177,yy-2,17,gold,false,true)
-		var amount:float=float(values[i])/[4000.0,200.0,130.0][i]
+	var values:Array=[stats.hp,stats.atk,stats.def,stats.crit+(10 if _revealed else 0)]
+	for i in 4:
+		var yy:=490+53*i
+		page.label(["生命值","攻击力","防御力","暴击率"][i],80,yy,25,col)
+		page.label(["HP","ATK","DEF","CRIT"][i],171,yy-2,17,gold,false,true)
+		var amount:float=float(values[i])/[4000.0,200.0,130.0,50.0][i]
 		for j in 15:
 			var x:=230+12*j
 			page.plate(Rect2(x,yy-19,11,16),Color(_ink,alpha*(0.9 if float(j)/15<amount else 0.2)),3.0)
-		page.label(str(values[i]),476,yy,33,col,true,true)
-	page.line(82,683,507,683,Color(WARM,alpha*0.55),1)
-	var keyname:String=page.data.names(seat)[10]
-	var spec:String=["易位","装填","战吼","整理教案","风王疾步","弹跳扑进" if art_id==7 else "穿身墨步"][id]
-	page.label("专属动作",82,730,23,gold)
-	page.label(spec,207,730,25,col)
-	page.label(keyname,450,730,22 if keyname.length()<7 else 16,accent,true)
+		page.label(str(values[i])+("%" if i==3 else ""),476,yy,32,col,true,true)
+	page.line(82,674,507,674,Color(WARM,alpha*0.55),1)
+	page.label("暴击伤害   ×1.75",82,710,24,gold)
+	var keys:Array=page.data.names(seat)
+	page.label("%s + %s   脱困     /     一格能量 · 冷却 8 秒"%[keys[6],keys[9]],82,749,21,col)
+
 
 func _tools(page,archive:bool,id:int)->void:
 	var title:String="角色档案" if archive else ["单人对战","训练模式","双人对战","","无尽挑战"][page.mode]
@@ -301,9 +302,9 @@ func _picker(page)->void:
 	page.label("开始训练" if page.mode==page.Match.LAB else "开始对战",1643,972,33,WHITE,true)
 	page.line(1791,948,1803,960,WHITE,2)
 	page.line(1803,960,1791,972,WHITE,2)
-	var hint:="← →  切换角色 / 难度        ↑ ↓  选择项目        1 · 2 · 3  展开技能        Enter  确认        Esc  返回"
+	var hint:="← →  切换角色 / 难度        ↑ ↓  选择项目        1 – 5  展开技能        Enter  确认        Esc  返回"
 	if page.cursor==2:
-		var strategy:String=["反应较慢，以短连段为主","主动防守，利用平台追击","预判重复动作，保留脱连能量","专属起手、确认连段、抓破绽反击"][page.difficulty]
+		var strategy:String=["反应较慢，以短连段为主","主动防守，利用平台追击","预判重复动作，保留脱困能量","专属起手、确认连段、抓破绽反击"][page.difficulty]
 		if page.mode==page.Match.LAB: strategy="仅影响电脑假人    /    "+strategy
 		hint=strategy+"        ← →  切换难度        Enter  确认        Esc  返回"
 	elif page.mode==page.Match.ENDLESS:
@@ -326,12 +327,12 @@ func _layout_rows()->void:
 			var span:=para.get_line_range(i)
 			_lines.append(desc.substr(span.x,span.y-span.x).strip_edges())
 	_body_height=38*_lines.size()+78 if expanded>=0 else 0
-	scroll_max=maxf(0,ROW*3+_body_height-size.y)
+	scroll_max=maxf(0,ROW*5+_body_height-size.y)
 	scroll=clampf(scroll,0,scroll_max)
-	var row_height:=clampf(floorf((size.y-_body_height)/3),ROW,137)
+	var row_height:=clampf(floorf((size.y-_body_height)/5),ROW,137)
 	var y:=-scroll
 	row_areas.clear()
-	for i in 3:
+	for i in 5:
 		row_areas.append(Rect2(0,y,size.x,row_height))
 		y+=row_height
 		if i==expanded: y+=_body_height
@@ -341,34 +342,36 @@ func _text(value:String,x:float,y:float,fs:int,c:Color,align:=HORIZONTAL_ALIGNME
 
 func _metrics()->String:
 	if expanded==0: return "被动生效    /    无需消耗"
-	if expanded==1 and _pack.has("beam_ratios"):
+	if expanded==2: return "专属动作    /    无需消耗"
+	if expanded==1 and _pack.moves[13].kind=="call": return "召唤生命    /    2 000"
+	if expanded==3 and _pack.has("beam_ratios"):
 		var ratios:Array=_pack.beam_ratios
 		return "攻击倍率    /    %d%% – %d%%"%[roundi(ratios.front()*100),roundi(ratios.back()*100)]
-	var move:Dictionary=_pack.moves[19 if expanded==1 else 21]
-	var ratio:float=_pack.barrage_ratio if _revealed and expanded==2 else move.ratio
-	if ratio==0: return "形态转换    /    持续 %d 秒"%_pack.release_seconds
+	var move:Dictionary=_pack.moves[13 if expanded==1 else (19 if expanded==3 else 21)]
+	var ratio:float=_pack.barrage_ratio if _revealed and expanded==4 else move.ratio
+	if ratio==0 and _pack.has("release_seconds"): return "形态转换    /    持续 %d 秒"%_pack.release_seconds
 	return "攻击倍率    /    %d%%"%roundi(ratio*100)
 
 func _draw()->void:
 	if row_areas.is_empty() or art_id<0: return
-	for i in 3:
+	for i in 5:
 		var r:=row_areas[i]
 		var y:=r.get_center().y-ROW/2
 		var active:=expanded==i
 		var hovered:bool=get_parent().hover=="skill%d"%i
 		var c:=_ink if active or hovered else WARM
-		var emblem:=(16+(3 if art_id==7 else 0)+i) if art_id>=6 else 15 if _revealed and i==2 else mini(art_id,4)*3+i
+		var icon:int=[0,1,0,1,2][i]
+		var emblem:=(16+(3 if art_id==7 else 0)+icon) if art_id>=6 else 15 if _revealed and i==4 else mini(art_id,4)*3+icon
 		draw_rect(r,Color("243346") if active or hovered else Color("111d2bf6"))
 		draw_line(r.position,Vector2(size.x,r.position.y),Color("524c42"))
 		if active: draw_rect(Rect2(0,r.position.y,4,r.size.y),_ink)
 		seals.seal(self,Vector2(22,y+18),emblem,_ink if active or hovered else WARM)
-		_text(["被动","特殊技","大招"][i],119,y+39,19,c)
-		if i:
-			_text("一格能量" if i==1 else ("两格能量" if _pack.moves[21].cost==200 else "全部能量"),203,y+39,18,MIST)
-		_text(_details[i].name,118,y+80,16 if _details[i].name.length()>16 else 30,WHITE)
+		_text(["被动","战技","专属","特殊技","大招"][i],119,y+39,19,c)
+		var cost:String=["自动","三格" if art_id==6 else "免费","免费","一格","橙环"][i]
+		if i: _text(cost,203,y+39,18,MIST)
+		_text(_details[i].name,118,y+80,16 if _details[i].name.length()>16 else 28,WHITE)
 		var key_width:=SERIF.get_string_size(_labels[i],HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
-		var key_size:=clampi(int(21*155/maxf(key_width,1)),13,21)
-		_text(_labels[i],251,y+ (39 if _details[i].name.length()>16 else 66),key_size,c,HORIZONTAL_ALIGNMENT_RIGHT,155)
+		_text(_labels[i],251,y+39,clampi(int(21*155/maxf(key_width,1)),13,21),c,HORIZONTAL_ALIGNMENT_RIGHT,155)
 		draw_line(Vector2(429,y+58),Vector2(449,y+58),c,2)
 		if not active: draw_line(Vector2(439,y+48),Vector2(439,y+68),c,2)
 		if active:
@@ -383,7 +386,7 @@ func _draw()->void:
 		var h:=size.y*size.y/(size.y+scroll_max)
 		draw_rect(Rect2(size.x-5,0,5,size.y),NAVY)
 		draw_rect(Rect2(size.x-5,scroll/scroll_max*(size.y-h),5,h),WARM)
-	elif expanded<0:
+	elif expanded<0 and size.y>640:
 		_text("选择技能以查看详情",0,496,23,MIST,HORIZONTAL_ALIGNMENT_CENTER,size.x)
 
 func select_skill(index:int,toggle:=true)->void:
@@ -392,11 +395,11 @@ func select_skill(index:int,toggle:=true)->void:
 	scroll=0
 	_layout_rows()
 	if expanded>=0 and not row_areas.is_empty():
-		scroll=clampf(row_areas[index].end.y+_body_height-size.y,0,scroll_max)
+		scroll=clampf(minf(row_areas[index].position.y,row_areas[index].end.y+_body_height-size.y),0,scroll_max)
 	queue_redraw()
 
 func cycle_skill(direction:int)->void:
-	select_skill(posmod(_focus+direction,3),false)
+	select_skill(posmod(_focus+direction,5),false)
 
 func toggle_focus()->void:
 	select_skill(_focus)

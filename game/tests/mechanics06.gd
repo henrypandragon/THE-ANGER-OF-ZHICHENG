@@ -24,8 +24,9 @@ func kit()->void:
 			check(skill.name and skill.desc,"skill metadata")
 		for j in p.moves.size():
 			var m=p.moves[j]
-			check(m.ratio is float and not m.has("damage") and m.cost==(100 if j==19 else ((200 if i==5 else 300) if j==21 else 0)),"scalar cost and damage")
+			check(m.ratio is float and not m.has("damage") and m.cost==(100 if j==19 else (300 if i==5 and j==13 else 0)),"scalar cost and damage")
 		f.power=299
+		f.ring=999
 		s.step(ULT,0)
 		check(f.power==299 and f.act<0,"full meter required")
 		s.step(B.HEAVY,0)
@@ -137,7 +138,7 @@ func seal()->void:
 	for cmd in [B.I,ULT]:
 		for defense in [B.O,B.K,B.L,0]:
 			var test=fight(3,4)
-			test.fighters[0].power=300
+			test.fighters[0].ring=1000
 			for tick in 65:
 				var key:int=defense if defense==B.O or tick==(18 if defense==B.K else 23) else 0
 				if not defense and tick>=24: key=B.O
@@ -146,7 +147,7 @@ func seal()->void:
 
 func acid()->void:
 	var s=fight(3,4,200,910)
-	s.fighters[0].power=300
+	s.fighters[0].ring=1000
 	s.step(ULT,0)
 	advance(s,25)
 	var snap=s.snapshot()
@@ -177,7 +178,7 @@ func royal()->void:
 	var f=duel.fighters[0]
 	duel.step(ULT,0)
 	advance(duel,29)
-	check(not f.form_ticks and not f.power,"transform startup")
+	check(not f.form_ticks and not f.ring and f.power==300,"transform startup")
 	duel.step(0,0)
 	check(f.form_ticks==1200 and duel.stats(f).atk==189 and duel.stats(f).def==115,"transformed stats")
 	var snap=duel.snapshot()
@@ -186,6 +187,7 @@ func royal()->void:
 	duel.restore(snap)
 	advance(duel,24)
 	f=duel.fighters[0]
+	f.power=0
 	at_hit(duel,B.J)
 	check(f.power==42 and duel.score[0].damage==60,"royal active meter gain")
 	var sprint=fight(4,4,0,1110)
@@ -214,7 +216,7 @@ func royal()->void:
 				s.restore(checkpoint)
 				a=s.fighters[0]
 				d=s.fighters[1]
-		check(emissions==[0,1,2,3,4,5] and not a.power and a.form_ticks==900+360-(Sim.CLOCK-s.left),"six waves and six second extension")
+		check(emissions==[0,1,2,3,4,5] and not a.ring and a.power==300 and a.form_ticks==900+360-(Sim.CLOCK-s.left),"six waves and six second extension")
 		if dodge:
 			check(hit_count<6 and s.score[0].damage<529,"independent jumps")
 		else:

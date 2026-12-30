@@ -45,7 +45,7 @@ func restore(state:Dictionary)->void:
 
 func sample(sim)->int:
 	var f=sim.fighters[seat]
-	var foe=sim.fighters[1-seat]
+	var foe=sim.target(f)
 	# Perception stores only past visible state. No held buttons or command buffers.
 	var threat:=""
 	for shot in sim.projectiles:
@@ -60,7 +60,7 @@ func sample(sim)->int:
 		until_impact=move.start-foe.age
 		kind=move.kind
 	memory.append([foe.x,foe.y,foe.act,foe.defend,foe.repeat,foe.stun,foe.hp,foe.vy,
-		foe.seal,foe.immune_seal,threat,foe.form_ticks,until_impact,kind,sim.roster[foe.id].stats.hp])
+		foe.seal,foe.immune_seal,threat,foe.form_ticks,until_impact,kind,sim.stats(foe).hp])
 	if memory.size()>37: memory.pop_front()
 	if memory.size()<=delay: return 0
 	var view=memory[memory.size()-delay-1]
@@ -72,8 +72,15 @@ func sample(sim)->int:
 	var answer:=choose(f,view,sim.profile(f))
 	if f.bound and level in [1,2] and f.power>=100 and f.stun<120-delay and roll(100)<10*level:
 		answer=B.O|B.L
-	elif sim.can_transform(f) and f.power>=200 and not f.stun and not f.down and not f.lock and (f.act<0 or f.connected):
-		answer=B.DOWN|B.I
+	if f.burst_cd and answer==(B.O|B.L): answer=0
+	if not (f.stun or f.down or f.lock or f.dash) and f.act<0:
+		var gap:=absi(f.x-view[0])
+		if f.ring>=1000 and gap<275 and absi(f.y-view[1])<135 and (level>=2 or roll(100)<34): answer=B.DOWN|B.I
+		elif f.id==5 and not f.dragon and f.power==300 and f.ground and sim.allies[seat].is_empty() and gap>300: answer=B.U
+		elif f.id==5 and f.dragon and gap>370 and not f.wrath_cd and not f.chase: answer=B.U
+	if f.id==5 and answer&B.U and not answer&B.J and not f.window:
+		if (f.dragon and f.wrath_cd) or (not f.dragon and (f.power<300 or not sim.allies[seat].is_empty())):
+			answer=(B.J if absi(f.x-view[0])<210 else (B.RIGHT if view[0]>f.x else B.LEFT))
 	# Guarantee a release frame between repeated attack inputs.
 	if answer&old&(B.ATTACK|B.K|B.L|B.SPEC):
 		hold=0
@@ -130,7 +137,7 @@ func choose(f:Dictionary,v:Array,p:Dictionary)->int:
 		hold=2
 		var reserve:=100 if level>=2 and v[6]*5>v[14] and f.hp*8>p.stats.hp else 0
 		var budget:int=f.power-reserve
-		if f.power==300 and p.trait in ["roar","saber","shengjun"]: budget=300
+		if f.ring==1000 and f.act in [1,2,6,16,22]: return B.DOWN|B.I
 		if p.trait=="guoshi" and not f.dragon:
 			budget=0 if f.summon_cd or f.hp*2<p.stats.hp else mini(budget,100)
 		if f.mark and f.act==13: return B.SPEC
@@ -138,12 +145,12 @@ func choose(f:Dictionary,v:Array,p:Dictionary)->int:
 		if p.trait=="shengjun" and (v[8] or v[9]) and budget<300: budget=0
 		if f.act in [2,14,16,22] and budget<100: return B.UP|B.I
 		if budget>=100 and (f.act in [2,16,22,14] or (level>=2 and f.act==1)):
-			return B.I|(B.DOWN if budget>=300 else 0)
+			return B.I
 		if p.trait=="roar" and f.act==6: return B.DOWN|B.U
 		if p.trait=="roar" and f.act==15 and dist<300: return B.U
 		if f.act==4: return B.K
 		if f.act==2 and level>=2 and (not p.ammo or f.ammo>0): return B.U|toward
-		if f.act==1 and level>=2 and f.ground and roll(100)<50: return B.UP|B.J
+		if f.act==1 and level>=2 and f.ground and roll(100)<50: return B.J
 		if f.act==9: return B.DOWN|B.J
 		return B.J
 	delay=roll_delay()
@@ -158,13 +165,13 @@ func choose(f:Dictionary,v:Array,p:Dictionary)->int:
 	if level>=2 and v[2]==12 and dist<320 and f.delay==0:
 		return B.L|back
 	if p.trait=="guoshi":
-		if f.dragon and f.power==300 and dist<510 and absi(above)<130: return B.DOWN|B.I
+		if f.dragon and f.ring==1000 and dist<510 and absi(above)<130: return B.DOWN|B.I
 		if f.power>=100 and r<[24,45,75,88][level]:
 			if f.ground and not f.dragon and not f.summon_cd and f.hp*2>p.stats.hp: return B.I
 			if f.dragon and dist>380 and f.power<260: return B.I
 		if not f.spec_cd and dist>360 and dist<690 and r<38: return B.SPEC
 	if p.trait=="shengjun" and absi(above)<114 and not f.lock:
-		if f.power==300 and dist<=895 and (v[8] or r<45): return B.DOWN|B.I
+		if f.ring==1000 and dist<=895 and (v[8] or r<45): return B.DOWN|B.I
 		if v[8]:
 			if dist>248: return toward|(B.L if not f.delay and dist>380 else 0)
 			return B.J
@@ -173,7 +180,7 @@ func choose(f:Dictionary,v:Array,p:Dictionary)->int:
 			if f.ground and not f.prepared and not f.spec_cd and dist>610 and r<58: return B.SPEC
 			if dist<=(1040 if f.prepared else 740) and r<63: return B.U
 	if p.trait=="saber" and absi(above)<127:
-		if f.power==300 and (f.form_ticks or dist>370) and r<[25,47,84,95][level]: return B.DOWN|B.I
+		if f.ring==1000 and (f.form_ticks or dist>370) and r<[25,47,84,95][level]: return B.DOWN|B.I
 		if f.power>=100 and dist>505 and dist<1490 and r<[22,39,64,80][level]: return B.I
 		if dist>472 and not f.spec_cd and r<71: return B.SPEC
 		if dist>295 and dist<464 and r<59: return B.U
@@ -184,7 +191,7 @@ func choose(f:Dictionary,v:Array,p:Dictionary)->int:
 	if f.mark and level>0 and dist>235: return B.SPEC
 	if p.ammo>0 and f.ammo==0 and dist>355: return B.SPEC
 	if above>155:
-		if dist<222 and above<354 and level: return B.UP|B.U
+		if dist<222 and above<354 and level: return B.K|toward
 		if f.ground or (f.air and f.vy>=0): return B.K|toward
 		return toward
 	if above< -180 and f.ground: return B.DOWN|B.K
@@ -213,7 +220,7 @@ func choose(f:Dictionary,v:Array,p:Dictionary)->int:
 		return B.O
 	if r<39: return B.DOWN|B.U
 	if r<47 and f.delay==0: return B.L|back
-	if r<55: return B.UP|B.J
+	if r<55: return B.J
 	if r<64: return B.U|toward
 	return B.J
 
@@ -240,7 +247,7 @@ func master(f:Dictionary,v:Array,p:Dictionary,toward:int,dist:int,above:int)->in
 		if f.act==4: return B.K
 		if f.confirm: return 0
 		if p.trait=="mark" and f.mark and f.act in [13,16] and dist>265: return B.SPEC
-		if f.power==300 and (p.trait!="guoshi" or f.dragon) and dist<316 and f.act in [1,2,6,14,16,22]: return B.DOWN|B.I
+		if f.ring==1000 and dist<316 and f.act in [1,2,6,14,16,22]: return B.DOWN|B.I
 		if f.act in [0,1,8,9] and dist<226: return B.J
 		if f.act==2 and p.trait=="roar": return B.J
 		if f.act in [2,6,16,22] and f.power>=100:
@@ -258,8 +265,8 @@ func master(f:Dictionary,v:Array,p:Dictionary,toward:int,dist:int,above:int)->in
 	if f.ground and p.trait=="guoshi" and not f.dragon and f.power>=100 and not f.summon_cd and f.hp*2>p.stats.hp:
 		if dist>378 or v[5]>20: return B.I
 	if not aligned: return -1
-	if p.trait=="saber" and f.power==300 and not f.form_ticks and dist>365: return B.DOWN|B.I
-	if p.trait=="saber" and f.form_ticks and f.power==300 and dist<1230: return B.DOWN|B.I
+	if p.trait=="saber" and f.ring==1000 and not f.form_ticks and dist>365: return B.DOWN|B.I
+	if p.trait=="saber" and f.form_ticks and f.ring==1000 and dist<1230: return B.DOWN|B.I
 	if v[3] and dist<215: return B.J|B.U
 	if f.dir!=B.horizontal(toward): return -1
 	if p.trait=="ammo" and f.power>=100 and dist>238 and dist<512 and not v[3]: return B.I

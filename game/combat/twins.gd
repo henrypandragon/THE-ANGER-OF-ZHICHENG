@@ -14,7 +14,7 @@ static func blood_bonus(f:Dictionary)->int:
 	return BLOOD_BONUS*blood_rank(f)
 
 static func begin_duet(sim,f:Dictionary)->void:
-	f.blood_upgrades=mini(f.blood_upgrades+1,BLOOD_NAMES.size()-1)
+	if f.dragon: f.blood_upgrades=mini(f.blood_upgrades+1,BLOOD_NAMES.size()-1)
 	f.cast_attack=sim.attack(f,1.0)
 
 static func warp(f:Dictionary,enemy:Dictionary)->void:
@@ -34,7 +34,7 @@ static func descend(sim,f:Dictionary,enemy:Dictionary)->void:
 	f.descent=true
 	f.dragon_defense=900
 	f.spec_cd=0
-	var restored:int=sim.heal(f,roundi(sim.stats(f).hp*0.2))
+	var restored:=0
 	f.x=enemy.x
 	f.y=enemy.y-520
 	f.vy=0
@@ -47,7 +47,7 @@ static func descend(sim,f:Dictionary,enemy:Dictionary)->void:
 	sim.event("wings",f,restored,"王从天降")
 
 static func motion(sim,f:Dictionary)->bool:
-	if sim.crossing(f): return cut_motion(f)
+	if sim.crossing(f) and not f.dragon: return cut_motion(f)
 	if f.act==21 and f.descent:
 		if f.age>=22 and not f.ground:
 			f.y=mini(f.landing,f.origin_y+85*(f.age-21))
@@ -57,11 +57,11 @@ static func motion(sim,f:Dictionary)->bool:
 				f.airdash=true
 				sim.event("impact",f)
 		return true
-	if f.act==19 and f.dragon:
+	if f.act==13 and f.dragon:
 		if f.age>=15 and f.age<22 and not f.connected:
 			f.x=clampi(f.x+43*f.dir,Stage.MIN_X,Stage.MAX_X)
 		return f.age<22
-	if f.act==21 and f.dragon and f.age>=20 and f.age<=26:
+	if f.act==21 and not f.descent and f.age>=20 and f.age<=26:
 		f.x=clampi(f.x+34*f.dir,Stage.MIN_X,Stage.MAX_X)
 	return false
 
@@ -70,6 +70,16 @@ const STUN=120
 const CUT_TURN=20
 # From the enemy's front, accelerate across the strike, then skid to a stop.
 const CUT_PATH=[0,0,0,0,0,0,0,0,15,44,101,169,251,353,470,584,652,691,714,724]
+
+static func phantom(f:Dictionary,enemy:Dictionary)->void:
+	var side:int=enemy.dir
+	if enemy.x+side*365<Stage.MIN_X or enemy.x+side*365>Stage.MAX_X: side=-side
+	f.cut_origin=Vector2i(enemy.x+side*365,enemy.y)
+	f.cut_dir=-side
+	f.echo_end=echo_at(f,19)
+
+static func echo_at(f:Dictionary,age:int)->Vector2i:
+	return Vector2i(clampi(f.cut_origin.x+f.cut_dir*CUT_PATH[clampi(age,0,19)],Stage.MIN_X,Stage.MAX_X),f.cut_origin.y)
 
 static func begin_cut(f:Dictionary,enemy:Dictionary)->void:
 	var side:int=enemy.dir

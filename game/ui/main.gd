@@ -1,4 +1,6 @@
 extends "res://ui/screens.gd"
+var lobby=preload("res://ui/lobby.gd").new()
+var local_seat:=0
 var pad=preload("res://ui/touch_pad.gd").new()
 var portrait:=false
 var web_check:=0.0
@@ -10,6 +12,7 @@ func touch_enabled()->bool:
 func _draw()->void:
 	super()
 	if screen==Screen.DUEL and (OS.has_feature("web") or test_mode) and data.touch.enabled: pad.paint(self)
+	if lobby.open: lobby.render(self)
 	if temporary_save and screen==Screen.HOME: label("浏览器未启用持久存储，纪录可能仅本次有效",1100,1029,23,GOLD,true)
 
 var held_edges:=[0,0]
@@ -23,6 +26,7 @@ var lab_power:=300
 func _ready()->void:
 	super()
 	add_child(folio)
+	lobby.install(self)
 	pad.configure(data.touch)
 	if OS.has_feature("web"):
 		Input.emulate_mouse_from_touch=false
@@ -51,6 +55,7 @@ func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST: shutdown()
 
 func shutdown()->void:
+	if lobby.open: lobby.net.room.stop()
 	silent=true
 	speech.clear_lines()
 	hush()
@@ -75,10 +80,11 @@ func update_music(dt:float)->void:
 func lose_focus()->void:
 	pad.clear()
 	held_edges=[0,0]
-	if screen==Screen.DUEL and not test_mode:
+	if screen==Screen.DUEL and not test_mode and not lobby.open:
 		goto(Screen.PAUSE)
 
 func _process(dt:float)->void:
+	lobby.poll(self)
 	if OS.has_feature("web"):
 		web_check-=dt
 		if web_check<=0:
@@ -108,13 +114,18 @@ func run_tick(by_frame:=false)->void:
 	var p1=-1
 	var p2=-1
 	if pads.size()>0:
-		if mode==Match.LOCAL and pads.size()==1: p2=pads[0]
+		if mode==Match.LOCAL and not lobby.open and pads.size()==1: p2=pads[0]
 		else: p1=pads[0]
 	if pads.size()>1: p2=pads[1]
 	var one:int=B.human(data.keys[0],p1)|held_edges[0]
 	if touch_enabled(): one|=pad.sample()
 	var two:int=B.human(data.keys[1],p2)|held_edges[1] if mode==Match.LOCAL else 0
 	held_edges=[0,0]
+	if lobby.open:
+		if lobby.net.step(one) and screen==Screen.DUEL:
+			speech.advance(duel,0 if silent else data.voice_level)
+			process_combat()
+		return
 	advance_match(one,two,by_frame)
 
 func advance_match(one:int,two:int,by_frame:=false)->void:
@@ -196,6 +207,9 @@ func commands()->void:
 	goto(Screen.MOVES)
 
 func back()->void:
+	if lobby.open:
+		lobby.action(self,"back")
+		return
 	if screen==Screen.ARCHIVE and folio.artwork_only:
 		folio.artwork_only=false
 		return
@@ -214,7 +228,8 @@ func back()->void:
 		Screen.RECORDS: goto(Screen.HOME,4)
 		Screen.ARCHIVE: goto(Screen.HOME,3)
 		Screen.OPTIONS: goto(Screen.HOME,5)
-		Screen.PICK: goto(Screen.HOME,6 if mode==Match.ENDLESS else mode)
+		Screen.PICK: goto(Screen.OFFLINE,maxi(0,LOCAL_MODES.find(mode)))
+		Screen.OFFLINE: goto(Screen.HOME)
 		_: goto(Screen.HOME)
 
 func choose_relative(way:int)->void:
@@ -235,6 +250,7 @@ func toggle_form()->void:
 
 func change(delta:int,horizontal:bool)->void:
 	match screen:
+		Screen.OFFLINE: cursor=posmod(cursor+delta,LOCAL_NAMES.size())
 		Screen.HOME: cursor=posmod(cursor+delta,HOME_NAMES.size())
 		Screen.PICK:
 			if horizontal:
@@ -272,7 +288,7 @@ func change(delta:int,horizontal:bool)->void:
 				data.save()
 			elif cursor==5: fullscreen()
 		Screen.KEYS:
-			var count:int=data.keys[keyseat].size()
+			var count:int=B.SLOTS[keyseat].size()
 			cursor=posmod(cursor+delta*((count+1)/2 if horizontal else 1),count)
 		Screen.RECORDS: cursor=1-cursor
 		Screen.RESULT: cursor=posmod(cursor+delta,4)
@@ -289,20 +305,20 @@ func confirm()->void:
 	match screen:
 		Screen.HOME:
 			match cursor:
-				0,1,2:
-					mode=cursor
-					goto(Screen.PICK)
+				0: goto(Screen.OFFLINE)
+				1: lobby.enter(self)
+				2: commands()
 				3:
 					dossier=picks[0]
 					goto(Screen.ARCHIVE)
 				4: goto(Screen.RECORDS)
 				5: goto(Screen.OPTIONS)
 				6:
-					mode=Match.ENDLESS
-					goto(Screen.PICK)
-				7:
 					if OS.has_feature("web"): fullscreen()
 					else: shutdown()
+		Screen.OFFLINE:
+			mode=LOCAL_MODES[cursor]
+			goto(Screen.PICK)
 		Screen.PICK:
 			if cursor==3: new_match()
 			else: change(1,false)
@@ -340,7 +356,7 @@ func confirm()->void:
 				data.music_level=5
 				data.voice_level=8
 				data.save()
-		Screen.KEYS: capture=cursor
+		Screen.KEYS: capture=B.SLOTS[keyseat][cursor]
 	sfx(SLASH,-19,1.54)
 
 func open_gallery()->void:
@@ -351,6 +367,10 @@ func open_gallery()->void:
 	goto(Screen.THEATER)
 
 func press(key:int)->void:
+	if screen==Screen.HOME and key==KEY_N and not lobby.open:
+		lobby.enter(self)
+		return
+	if lobby.open and key in [KEY_TAB,KEY_ENTER,KEY_KP_ENTER]: return
 	if screen==Screen.ARCHIVE and (key==KEY_H or (folio.artwork_only and key in [KEY_ENTER,KEY_KP_ENTER])):
 		folio.artwork_only=not folio.artwork_only
 		return
@@ -383,7 +403,7 @@ func press(key:int)->void:
 			fighter=duel.sim.fighters[0]
 			fighter.low_lab=low
 			if low:
-				fighter.hp=roster[fighter.id].stats.hp/2-1
+				fighter.hp=roster[fighter.id].stats.hp*35/100-1
 				fighter.power=maxi(200,fighter.power)
 				if lab_power==100:
 					lab_power=200
@@ -419,7 +439,7 @@ func press(key:int)->void:
 		KEY_TAB:
 			if screen in [Screen.PICK,Screen.ARCHIVE]: commands()
 			elif screen in [Screen.MOVES,Screen.THEATER]: swap_actor()
-		KEY_1,KEY_2,KEY_3:
+		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
 			if screen in [Screen.PICK,Screen.ARCHIVE]: folio.select_skill(key-KEY_1)
 		KEY_PAGEUP,KEY_PAGEDOWN:
 			if screen in [Screen.PICK,Screen.ARCHIVE]: folio.scroll_by(-110 if key==KEY_PAGEUP else 110)
@@ -432,6 +452,10 @@ func press(key:int)->void:
 			if screen==Screen.HOME: notices.popup_centered()
 
 func pointer(code:String)->void:
+	if code=="online":
+		lobby.enter(self)
+		return
+	if lobby.open and code!="pause": return
 	if code.begins_with("touch_"):
 		var k=code.trim_prefix("touch_")
 		if k in ["size","alpha"]: data.touch[k]=(data.touch[k]+1)%3
@@ -486,6 +510,9 @@ func pointer(code:String)->void:
 
 func _input(e:InputEvent)->void:
 	if notices and notices.visible: return
+	if lobby.open and not lobby.net.playing:
+		lobby.input(self,e)
+		return
 	if screen==Screen.DUEL and touch_enabled() and (e is InputEventScreenTouch or e is InputEventScreenDrag):
 		pad.handle(self,e)
 		return

@@ -6,6 +6,11 @@ const Registry=preload("res://characters/registry.gd")
 const B=preload("res://combat/buttons.gd")
 const Match=preload("res://modes/match.gd")
 
+# Fixed damage fixtures exercise the non-critical path. Match, replay,
+# multiplayer and critical-specific tests use the production rolls.
+class OrdinaryHitSim extends Sim:
+	func roll_crit(_attacker:Dictionary)->bool: return false
+
 var packs:=Registry.build()
 var checks:=0
 var failed:=0
@@ -40,7 +45,7 @@ func _initialize()->void:
 	quit(1 if failed else 0)
 
 func fight(a:=0,b:=1,x1:=815,x2:=976,practice:=false):
-	var sim=Sim.new(packs,a,b,practice)
+	var sim=OrdinaryHitSim.new(packs,a,b,practice)
 	sim.fighters[0].x=x1
 	sim.fighters[1].x=x2
 	return sim
@@ -74,13 +79,14 @@ func routes()->void:
 	var k:=B.K
 	var i:=B.I
 	var cases=[
-		[[j,j,j,j],[j,j,fw|u,i],[j,up|j,k,j,j,down|j],[u,B.SPEC,j,up|u],[fw|j,down|u,up|i],[B.O,fw|u,down|i]],
-		[[j,j,j,j],[j,fw|u,i],[up|j,k,j,j,down|j],[fw|j,down|u,u],[j,j,up|u,up|i],[B.O,fw|u,down|i]]
+		[[j,j,j,j],[j,j,up|i],[B.O,fw|u,down|i],[u,B.SPEC,j,j]],
+		[[j,j,j,j],[j,j,up|i],[B.O,fw|u,down|i],[i,j,j,j]]
 	]
 	for f in 2:
 		for r in cases[f].size():
 			var s=fight(f,4 if f==0 else 0)
 			s.fighters[0].power=300
+			s.fighters[0].ring=1000
 			var chain:=[]
 			var moves:=0
 			for mask in cases[f][r]:
@@ -101,18 +107,19 @@ func routes()->void:
 			var caption:String=packs[f].title+" "+packs[f].routes[r]+"  "+str(chain)+" best="+str(s.score[0].best)
 			if verbose: print(caption)
 			check(s.score[0].best==moves and chain[-1]!=-1,caption)
-		# A delayed confirm, launch, jump chase and three-bar finish without a reset.
+		# A delayed confirm, basic chain and independent finisher without a reset.
 		var extended=fight(f,4 if f==0 else 0)
 		extended.fighters[0].power=300
+		extended.fighters[0].ring=1000
 		var sequence:=[]
-		for cmd in [fw|j,j,j,up|j,k,j,j,down|i]:
+		for cmd in [fw|j,j,j,j,down|i]:
 			if cmd==k:
 				extended.step(k,0)
 				continue
 			sequence.append(at_hit(extended,cmd))
 			if sequence.size()<=3: advance(extended,8)
-		check(sequence==[6,0,1,4,8,9,21] and extended.score[0].best==7,"extended route "+str(sequence))
-		check(extended.frame>=120 and extended.frame<=240,"extended route 2-4 seconds")
+		check(sequence==[6,0,1,2,21] and extended.score[0].best==5,"extended route "+str(sequence))
+		check(extended.frame>=60 and extended.frame<=240,"extended route 1-4 seconds")
 		print("Extended route ",packs[f].title, " ",extended.frame, " frames, damage ",extended.score[0].peak)
 
 func arena(rounds:int)->void:
@@ -209,10 +216,11 @@ func frame_checks()->void:
 	for count in 3:
 		var s=fight(0,4)
 		s.fighters[0].power=300
+		s.fighters[0].ring=1000
 		if count==1: at_hit(s,B.J)
 		s.step([B.I,B.HEAVY,B.DOWN|B.I][count],0)
 		advance(s,3)
-		check(s.fighters[0].power==[200,300,0][count] and s.fighters[0].act==19+count,"super meter cost")
+		check(s.fighters[0].power==[200,300,300][count] and s.fighters[0].act==19+count,"super meter cost")
 	var dash=fight(0,4)
 	at_hit(dash,B.J)
 	dash.step(B.L,0)
@@ -393,6 +401,7 @@ func dance_checks()->void:
 		var a=s.fighters[0]
 		var d=s.fighters[1]
 		a.power=300
+		a.ring=1000
 		d.hp=hp
 		s.step(finish,0)
 		advance(s,start-1)
@@ -441,21 +450,25 @@ func dance_checks()->void:
 		check(s.snapshot()==expected and branch.dance.tick==32,"snapshot restores the remaining cuts independently")
 	var reduced=fight(1,0)
 	reduced.fighters[0].power=300
+	reduced.fighters[0].ring=1000
 	at_hit(reduced,B.J)
 	at_hit(reduced,finish)
 	check(reduced.score[0].damage==roundi(145*0.32*100/82)+roundi(145*3.25*92/82) and reduced.score[0].hits==2,"scale once before split")
 	var whiff=fight(1,0,150,1750)
 	whiff.fighters[0].power=300
+	whiff.fighters[0].ring=1000
 	whiff.step(finish,0)
 	advance(whiff,42)
 	check(whiff.dance.is_empty() and whiff.score[0].hits==0 and whiff.fighters[1].hp==2500,"out of range")
 	var guarded=fight(1,0)
 	guarded.fighters[0].power=300
+	guarded.fighters[0].ring=1000
 	guarded.step(finish,B.O)
 	advance(guarded,start,0,B.O)
 	check(guarded.dance.is_empty() and guarded.fighters[1].hp<2500 and guarded.fighters[1].guard<100,"block prevents dance")
 	var counter=fight(1,0)
 	counter.fighters[0].power=300
+	counter.fighters[0].ring=1000
 	counter.step(finish,0)
 	advance(counter,start-1)
 	counter.step(0,B.O)
@@ -463,6 +476,7 @@ func dance_checks()->void:
 	var duel=fight(1,1)
 	for f in duel.fighters:
 		f.power=300
+		f.ring=1000
 		f.hp=217
 		f.eye_cd=240
 	duel.step(finish,finish)
@@ -482,7 +496,7 @@ func roster_checks()->void:
 	fixture.id="third_test"
 	fixture.overrides={0:{"ratio":0.42}}
 	var trio:=Registry.build(Registry.PACKS+[fixture])
-	var demo=Sim.new(trio,trio.size()-1,4)
+	var demo=OrdinaryHitSim.new(trio,trio.size()-1,4)
 	demo.fighters[0].x=1150
 	at_hit(demo,B.J)
 	check(trio.size()==Registry.PACKS.size()+1 and demo.score[0].damage==82 and trio[0].moves[0].ratio!=0.42,"third pack override independent")
@@ -510,10 +524,12 @@ func roster_checks()->void:
 		var dragon:bool=variant==packs.size()
 		var seat:int=5 if dragon else variant
 		var seen:={}
-		for id in 24:
+		var active:Array=(packs[seat].dragon if dragon else packs[seat]).visible_moves
+		for id in active:
 			var test=fight(seat,4 if seat==0 else 0)
 			test.fighters[0].dragon=dragon
 			test.fighters[0].power=300
+			test.fighters[0].ring=1000
 			if id in [8,9,10,11,18]:
 				test.step(B.K,0)
 				if id==18:
@@ -523,7 +539,12 @@ func roster_checks()->void:
 				for prev in (id-8 if id>=9 else id):
 					at_hit(test,B.J)
 			if id==20: at_hit(test,B.J)
-			if id==21 and seat==5 and not dragon: test.fighters[0].hp=1599
+			if id==13 and seat==5 and not dragon:
+				test.step(B.U,0)
+				advance(test,12)
+				check(not test.allies[0].is_empty(),"summoner calls ally")
+				seen[id]=true
+				continue
 			if id==21 and seat==4: test.fighters[0].form_ticks=1200
 			if id==22:
 				test.fighters[0].window=12
@@ -532,7 +553,7 @@ func roster_checks()->void:
 			var connected:=at_hit(test,masks[id])
 			seen[connected]=true
 			check(connected==id,"move %d of fighter %d got %d"%[id,seat,connected])
-		check(seen.size()==24,"24 distinct inputs and contact")
+		check(seen.size()==active.size(),"all visible commands reachable")
 	print("Move sets, third pack registration, mark, reload and detonation tested.")
 
 func replay_checks()->void:

@@ -18,6 +18,8 @@ const SPARK=preload("res://audio/spark.wav")
 const CANNON=preload("res://audio/cannon.wav")
 var rig=CameraRig.new()
 
+var online_seat:=-1
+
 func world(at:=Vector2.ZERO,angle:=0.0,stretch:=Vector2.ONE)->void:
 	draw_set_transform(rig.project(at),angle,stretch*rig.zoom)
 
@@ -188,8 +190,8 @@ func process_combat()->void:
 			"swing":
 				var m=pack.chase if Sim.crossing(sim.fighters[n]) else pack.moves[e.n]
 				if pack.trait=="guoshi":
-					if m.kind=="ink_cut": sfx(PARRY,-9,0.78)
-					if m.kind!="summon": sfx(TwinFX.SFX.fist if sim.fighters[n].dragon else SLASH,-8,1.08+e.n%3*0.08)
+					if m.kind in ["ink_cut","specter"]: sfx(PARRY,-9,0.78)
+					if m.kind not in ["summon","call","specter"]: sfx(TwinFX.SFX.fist if sim.fighters[n].dragon else SLASH,-8,1.08+e.n%3*0.08)
 					continue
 				if m.kind in Sim.PROJECTILE_SPEED or m.kind=="release": continue
 				if pack.trait=="shengjun":
@@ -219,10 +221,10 @@ func process_combat()->void:
 					continue
 				sfx(PVC if sim.dance.get("pipes",false) else SLASH,-6,0.96+(sim.dance.index%3)*0.12,0.04)
 				continue
-			"hit","detonate":
+			"hit","detonate","pet_hit":
 				var attacker=sim.fighters[1-n]
 				col=roster[attacker.id].accent
-				var strong:bool=e.n>66 or e.type=="detonate"
+				var strong:bool=e.get("crit",false) or e.n>66 or e.type=="detonate"
 				sfx(HEAVY,-8 if strong else -14,0.94 if strong else 1.56)
 				if roster[attacker.id].trait!="roar": sfx(SLASH,-9,0.9 if strong else 1.36,0.064)
 				recoil=14.0 if strong else 7.0
@@ -331,10 +333,19 @@ func draw_arena()->void:
 			pipe_screen(sim,rig,poses,intensity)
 			if focus>0: cut_in()
 		else: dance_screen(sim,rig,poses,intensity)
+		for cut in sim.dance.cuts:
+			if sim.fighters[cut.victim].critical:
+				label("暴击",960+320*(2*cut.victim-1),324,53,Color("ffb542"),true,true)
 		hud()
 		return
 	for f in sim.fighters:
 		if f.ground: ground_shadow(Vector2(f.x,f.y+2))
+	for a in sim.allies:
+		if a.is_empty(): continue
+		var at:=Vector2(a.x,a.y)
+		if a.ground: ground_shadow(at)
+		var sprite:int=preload("res://ui/twin_motion.gd").pose(a,sim)
+		Actors.draw_actor(self,roster[5],sprite,at,Actors.FIGHT_SCALE*sim.Allies.SCALE,a.dir,Color(1,0.55,0.42) if a.stun else Color.WHITE,true)
 	for ghost in afterimages:
 		Actors.draw_actor(self,roster[ghost.id],ghost.cel,ghost.pos,Actors.FIGHT_SCALE,ghost.dir,Color(1.1,0.8,0.8,ghost.life*0.053),ghost.form)
 	for f in sim.fighters:
@@ -373,29 +384,20 @@ func draw_arena()->void:
 				var scrape:=float(f.age-pack.moves[5].start)/10
 				if scrape<1: ground_sparks(pos+Vector2(face*(115+scrape*63),0),face,scrape,true)
 		conditions(f,pos,sim.frame,true)
-		var tag:Vector2=rig.project(Vector2(f.x,f.y-CameraRig.MARKER_HEIGHT))
-		var tag_y:=maxf(198,tag.y-3)
-		var tag_x:=clampf(tag.x,64,1856)
-		var caption:String=("P1" if f.seat==0 else ("P2" if duel.mode==Match.LOCAL else "CPU"))
-		if f.seal: caption+="  封印 %.1fs"%(f.seal/60.0)
-		if f.fuse: caption+="  引火"
-		if f.window: caption+="  反击"
-		if f.status=="roar": caption+="  捶胸"
-		if f.roar: caption+="  强化"
-		if f.lock and f.status=="reload": caption+="  装弹"
-		var w:int=48+caption.length()*15
-		if not focus:
-			draw_set_transform(Vector2.ZERO)
-			plate(Rect2(tag_x-w/2,tag_y-25,w,32),Color("08101bde"),8)
-			label(caption,tag_x,tag_y,19,Color("9ad9ff") if f.seat==0 else Color("ffcb97"),true)
-			diamond(tag_x,tag_y+13,5,Color("9ad9ff") if f.seat==0 else Color("ffcb97"))
-			world()
 		if duel.box_view:
 			draw_rect(Rect2(sim.hurtbox(f)),Color("49ebbd"),false,3)
 			var rect:=Rect2(sim.hitbox(f))
 			if rect.has_area():
 				box(rect,Color("fa372655"))
 				draw_rect(rect,Color("ff5732"),false,3)
+	for caller in sim.fighters:
+		if caller.dragon and caller.act==19 and caller.age<=20:
+			var at:=Vector2(Sim.Twins.echo_at(caller,caller.age))
+			var fade:=clampf(minf(caller.age/3.0,(21-caller.age)/3.0),0,1)
+			var tail:=Vector2(Sim.Twins.echo_at(caller,caller.age-3))
+			for j in 4:
+				draw_line(tail-Vector2(0,85+j*9),at-Vector2(-175*caller.cut_dir,85+j*9),Color(0.65,0.9,1,fade*0.62),4-j)
+			Actors.draw_actor(self,roster[5],108+mini(7,caller.age*8/21),at,Actors.FIGHT_SCALE,caller.cut_dir,Color(0.90,0.96,1,fade),false)
 	for shot in sim.projectiles:
 		world(Vector2(shot.x,shot.y),0,Vector2(shot.dir,1))
 		flying_skill(shot,sim.frame,duel.box_view)
@@ -405,10 +407,48 @@ func draw_arena()->void:
 	world()
 	for point in impacts: burst(point)
 	draw_set_transform(Vector2.ZERO)
+	if not focus and not duel.outro: overhead(sim)
 	if fire>0: box(CANVAS,Color(1.0,0.9,0.82,0.075*fire*intensity))
 	if focus and dramatic: cut_in()
 	hud()
 	if duel.intro or (duel.outro and not focus): round_banner()
+
+func overhead(sim)->void:
+	var used:Array[Vector2]=[]
+	for f in sim.fighters+sim.allies:
+		if f.is_empty() or f.hp<=0: continue
+		var pet:bool=f.get("helper",false)
+		var color:=Color("87ddff") if f.seat==0 else Color("ff9375")
+		var w:=98 if pet else 146
+		var p:Vector2=rig.project(Vector2(f.x,f.y-(240 if pet else CameraRig.MARKER_HEIGHT)))
+		p.x=clampf(roundf(p.x),119,1810)
+		p.y=clampf(roundf(p.y)-8,197,915)
+		for j in 4:
+			if not used.any(func(q): return absf(p.x-q.x)<184 and absf(p.y-q.y)<44): break
+			p.y+=46 if p.y<330 else -46
+		used.append(p)
+		var x:float=p.x-w/2
+		var y:float=p.y
+		var hp:float=float(f.hp)/sim.stats(f).hp
+		plate(Rect2(x-4,y-10,w+8,15 if pet else 24),Color("060b15df"),4)
+		box(Rect2(x,y-6,w,7),Color("493538"))
+		box(Rect2(x,y-6,w*hp,7),color)
+		if pet:
+			label("召",x-15,y+4,17,color,true)
+			if sim.target(sim.fighters[1-f.seat])==f:
+				var tip:=Vector2(p.x,y-15)
+				draw_colored_polygon(PackedVector2Array([tip,tip+Vector2(-9,-10),tip+Vector2(9,-10)]),GOLD)
+			continue
+		for i in 3:
+			box(Rect2(x+i*50,y+5,46,5),Color("443d39"))
+			box(Rect2(x+i*50,y+5,46*clampf(f.power/100.0-i,0,1),5),GOLD)
+		var hub:=Vector2(x-19,y+1)
+		draw_circle(hub,19,Color("090f1bf4"))
+		draw_arc(hub,16,0,TAU,40,Color("514136"),4,true)
+		if f.ring: draw_arc(hub,16,-PI/2,-PI/2+TAU*f.ring/1000.0,48,Color("ff9231"),4,true)
+		label(str(f.seat+1),hub.x,hub.y+6,17,GOLD if f.ring==1000 else color,true)
+		var caption:String="封印" if f.seal else ("反击" if f.window else ("装弹" if f.lock and f.status=="reload" else ("引火" if f.fuse else "")))
+		if caption: label(caption,x+w+25,y+6,17,GOLD,true)
 
 func lightning(a:Vector2,b:Vector2,phase:int,weight:float)->void:
 	var normal:=(b-a).normalized().orthogonal()
@@ -532,7 +572,7 @@ func burst(item:Dictionary)->void:
 		draw_arc(Vector2.ZERO,42+u*102,0,TAU,22,Color(IVORY,0.65-u*0.6),7,true)
 		world()
 		return
-	if e.type in ["hit","block","parry","finish","detonate","escape","wall","warp"]:
+	if e.type in ["hit","pet_hit","block","parry","finish","detonate","escape","wall","warp"]:
 		var count:=29 if e.type in ["parry","finish"] else 12
 		var size_factor:=1.8 if count>15 else 1.0
 		if e.type=="parry" and e.tag=="预知眼" and u<0.76:
@@ -575,9 +615,11 @@ func burst(item:Dictionary)->void:
 		draw_set_transform(Vector2.ZERO)
 		label("+%d"%e.n,clampf(projected.x-85,70,1850),maxf(223,projected.y-158-77*u),34,Color("89ffc0",1-u),true,true)
 		world()
-	elif e.type in ["hit","toxin","block"]:
+	elif e.type in ["hit","toxin","block","pet_hit","detonate"]:
 		draw_set_transform(Vector2.ZERO)
-		label(str(e.n),clampf(projected.x+70,56,1860),maxf(217,projected.y-100-93*u),42,Color(VITRIOL if e.type=="toxin" else IVORY,1-u),true,true)
+		var crit:bool=e.get("crit",false)
+		var tint:=Color("ffb542") if crit else (VITRIOL if e.type=="toxin" else IVORY)
+		label(("暴击 " if crit else "")+str(e.n),clampf(projected.x+70,112,1808),maxf(217,projected.y-100-93*u),52 if crit else 42,Color(tint,1-u),true,not crit)
 		world()
 	elif e.tag!="" and e.type not in ["finish","slam"]:
 		draw_set_transform(Vector2.ZERO)
@@ -586,6 +628,7 @@ func burst(item:Dictionary)->void:
 		if centered:
 			x=960
 		var y:float=401.0-u*42 if centered else maxf(265,projected.y-206)-u*36
+		if e.type=="chase": y=clampf(y-94,232,784)
 		var w:int=e.tag.length()*31+68
 		plate(Rect2(x-w*0.5,y-37,w,56),Color("0e1219eb"))
 		label(e.tag,x,y,29,c,true)
@@ -638,6 +681,9 @@ func hud()->void:
 			if amount>2:
 				plate(Rect2(left_edge,998,amount,21),gauge,minf(6,amount*0.4))
 			if amount>=157: line(left_edge+7,999,left_edge+156,999,IVORY,3)
+		label("脱困 %.1f s"%(f.burst_cd/60.0) if f.burst_cd else ("脱困就绪" if f.power>=100 else "脱困需一格"),charge+244,1040,17,DIM,true)
+		var rate:int=sim.crit_rate(f)
+		label("暴击率 %d%%"%rate,charge+69,1040,17,GOLD if rate>p.stats.crit else DIM,true)
 		var rx:=x+599 if not side else x+93
 		var res: String
 		if p.trait=="guoshi":
@@ -648,8 +694,8 @@ func hud()->void:
 			var state:String="扑进" if f.dragon else "墨步"
 			state+=" %.1fs"%(f.spec_cd/60.0) if f.spec_cd else " 就绪"
 			if f.dragon_defense: state+="    防+10%% %.1fs"%(f.dragon_defense/60.0)
-			if f.chase: state+="    J 横斩 %.1fs"%(f.chase/60.0)
-			elif sim.ultimate_ready(f): state+="    "+("合击" if f.dragon else "降临")
+			if f.chase: state+=("  J 崩拳 %.1fs" if f.dragon else "  J 横斩 %.1fs")%(f.chase/60.0)
+			elif sim.ultimate_ready(f): state+="  合击"
 			label(state,x+(300 if side else 437),72,21,gauge,true)
 		elif p.ammo:
 			var eye:String="预知眼  %.1fs"%(f.eye_cd/60.0) if f.eye_cd else ("预知中" if f.parry and f.eye else "预知眼  自动")
@@ -698,7 +744,9 @@ func hud()->void:
 	else: label("第 %d 回合"%duel.round_no if duel.mode!=Match.LAB else "训练",960,146,20,IVORY,true)
 	var mode_name=Match.TIERS[duel.tier] if duel.mode==Match.SOLO else ["","训练","双人","回放","无尽"][duel.mode]
 	plate(Rect2(820,969,280,79),Color("060c15e8"))
-	if OS.has_feature("web") and data.touch.enabled:
+	if online_seat>=0:
+		label("联机 P%d  /  离开"%(online_seat+1),960,1020,26,GOLD,true)
+	elif OS.has_feature("web") and data.touch.enabled:
 		label("暂停  /  "+mode_name,960,1020,29,GOLD,true)
 	else:
 		label(mode_name+"   /   Esc 暂停",960,1008,22,IVORY,true)
