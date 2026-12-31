@@ -56,10 +56,10 @@ func links()->void:
 	check(a.trail==90 and not a.mark,"warp window")
 	at_hit(s,B.J)
 	check(a.boost==360 and not a.trail,"melee confirms")
-	a.poison=240
+	a.poison=300
 	a.stacks=1
 	a.toxin_due=60
-	check(is_equal_approx(s.scaled(a,d,1.0),195*1.15*0.9*100/130),"poison multiplies attack buff")
+	check(is_equal_approx(s.scaled(a,d,1.0),195*1.15*0.9*0.86),"poison multiplies attack buff")
 	advance(s,360)
 	check(not a.boost,"boost expires")
 	s=fight(2,4)
@@ -69,30 +69,46 @@ func links()->void:
 	at_hit(s,B.J)
 	at_hit(s,B.J)
 	at_hit(s,B.J)
-	check(d.link_used and s.last_hit==roundi(165*0.47*1.15*1.12*0.84),"one fist to ruler bonus, multiplied by roar")
+	check(d.link_used and s.last_hit==roundi(165*0.47*1.15*1.20*0.92*0.84),"one fist to ruler bonus, multiplied by roar")
 	s.strike(a,d,0)
 	s.strike(a,d,2)
-	check(s.last_hit==roundi(165*0.47*1.12*0.68),"no repeated link")
+	check(s.last_hit==roundi(165*0.47*1.20*0.92*0.68),"no repeated link")
 	s.clear_combo(d)
 	check(not d.link_used and d.received==-1,"link reset")
+
+	for transformed in [false,true]:
+		for buff in [false,true]:
+			var duel=fight(2,4)
+			var attacker=duel.fighters[0]
+			var defender=duel.fighters[1]
+			if buff: attacker.roar=360
+			if transformed: defender.form_ticks=1200
+			duel.strike(attacker,defender,19)
+			var expected:int=(325 if buff else 271) if transformed else (364 if buff else 304)
+			check(duel.last_hit==expected,"iron fist vs Saber, roar and release")
 
 func toxin()->void:
 	var s=fight(3,4)
 	var a=s.fighters[0]
 	var d=s.fighters[1]
 	at_hit(s,B.J)
-	check(d.poison==240 and d.toxin_due==60 and d.stacks==1,"poison application")
+	check(d.poison==300 and d.toxin_due==60 and d.stacks==1,"poison application")
 	advance(s,48)
-	for i in 4: s.strike(a,d,0)
-	check(d.poison==240 and d.toxin_due==12 and d.stacks==3,"refresh keeps tick, stacks capped")
-	check(is_equal_approx(s.scaled(d,a,1.0),140.0*90/130),"single outgoing debuff")
+	for i in 10:
+		s.clear_combo(d)
+		s.strike(a,d,0)
+		check(d.stacks==mini(i+2,10),"each direct hit adds one layer up to ten")
+	check(d.poison==300 and d.toxin_due==12 and d.stacks==10,"refresh keeps tick, stacks capped")
+	check(is_equal_approx(s.scaled(d,a,1.0),140.0*0.9*0.80),"single outgoing debuff")
 	var hp:int=d.hp
 	var power:int=a.power
 	var combo:int=d.combo
 	advance(s,s.freeze+12)
-	check(d.hp==hp-19 and d.stun==12 and d.combo==combo and a.power==power,"independent tick, no stun, meter or combo")
-	advance(s,228)
-	check(not d.poison and not d.stacks and d.hp==hp-76,"four toxic ticks, then expire")
+	check(d.hp==hp-113 and d.stun==12 and d.combo==combo and a.power==power,"independent tick, no stun, meter or combo")
+	advance(s,287)
+	check(d.poison==1 and d.stacks==10 and d.hp==hp-565,"five ticks with one frame remaining")
+	advance(s,1)
+	check(not d.poison and not d.stacks and d.hp==hp-565,"five seconds then expire")
 	check(s.score[0].damage==2600-d.hp and s.score[1].taken==s.score[0].damage,"toxin scored")
 	s.strike(a,d,0)
 	d.hp=1
@@ -158,11 +174,19 @@ func acid()->void:
 		for e in s.events:
 			if e.type in ["flurry","hit"]: cues.append(s.dance.tick)
 	var after=s.snapshot()
-	check(cues==Sim.ACID_CUES and s.score[0].damage==410 and s.score[0].hits==1,"acid split including cumulative rounding")
-	check(s.fighters[1].poison==240 and s.fighters[1].stacks==3 and s.dance.is_empty(),"acid fully stacks and pauses timers")
+	check(cues==Sim.ACID_CUES and s.score[0].damage==360 and s.score[0].hits==1,"acid split including cumulative rounding")
+	check(s.fighters[1].poison==300 and s.fighters[1].stacks==3 and s.dance.is_empty(),"acid adds three stacks and pauses timers")
 	s.restore(snap)
 	advance(s,151)
 	check(s.snapshot()==after,"acid projectile and cinematic rollback")
+	for layers in [4,9]:
+		s.restore(snap)
+		var victim=s.fighters[1]
+		victim.stacks=layers
+		victim.poison=120
+		victim.toxin_due=60
+		advance(s,151)
+		check(victim.stacks==mini(10,layers+3) and victim.poison==300,"acid adds to existing poison and caps at ten")
 
 func royal()->void:
 	for power in [100,199,200,299,300]:
@@ -173,23 +197,23 @@ func royal()->void:
 		check(a.pre_power==power and a.power==power-100,"Excalibur snapshot")
 		a.power=0
 		advance(s,48)
-		check(s.score[0].damage==[140,203,259][power/100-1],"Excalibur range and tier")
+		check(s.score[0].damage==[132,191,243][power/100-1],"Excalibur range and tier")
 	var duel=fight(4,4)
 	var f=duel.fighters[0]
 	duel.step(ULT,0)
 	advance(duel,29)
 	check(not f.form_ticks and not f.ring and f.power==300,"transform startup")
 	duel.step(0,0)
-	check(f.form_ticks==1200 and duel.stats(f).atk==189 and duel.stats(f).def==115,"transformed stats")
+	check(f.form_ticks==1200 and duel.stats(f).atk==189 and duel.stats(f).def==30,"transformed stats")
 	var snap=duel.snapshot()
 	advance(duel,1200)
-	check(not f.form_ticks and duel.stats(f).atk==140 and duel.stats(f).def==100,"revert at 20s")
+	check(not f.form_ticks and duel.stats(f).atk==140 and duel.stats(f).def==20,"revert at 20s")
 	duel.restore(snap)
 	advance(duel,24)
 	f=duel.fighters[0]
 	f.power=0
 	at_hit(duel,B.J)
-	check(f.power==42 and duel.score[0].damage==60,"royal active meter gain")
+	check(f.power==41 and duel.score[0].damage==57,"royal active meter gain")
 	var sprint=fight(4,4,0,1110)
 	sprint.step(B.SPEC,0)
 	check(sprint.fighters[0].dash>0 and sprint.fighters[0].spec_cd==300,"wind step")
@@ -218,9 +242,9 @@ func royal()->void:
 				d=s.fighters[1]
 		check(emissions==[0,1,2,3,4,5] and not a.ring and a.power==300 and a.form_ticks==900+360-(Sim.CLOCK-s.left),"six waves and six second extension")
 		if dodge:
-			check(hit_count<6 and s.score[0].damage<529,"independent jumps")
+			check(hit_count<6 and s.score[0].damage<497,"independent jumps")
 		else:
-			check(hit_count==6 and not s.score[1].parry and d.guard==100 and s.score[0].damage==529,"unblockable six waves")
+			check(hit_count==6 and not s.score[1].parry and d.guard==100 and s.score[0].damage==497,"unblockable six waves")
 			check(s.score[0].casts==1 and s.score[0].hits==1 and s.score[0].best==6,"barrage counted once")
 
 func duels()->void:

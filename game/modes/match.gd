@@ -15,6 +15,12 @@ var tier:int
 var session
 var sim
 var brain
+# -1 selects a human, 0..3 select the AI tier for that side.
+const HUMAN=-1
+var drivers:=[HUMAN,HUMAN]
+var left_brain
+var spectator:=false
+var human_seat:=0
 var wins:=[0,0]
 var stats:=[]
 var round_no:=0
@@ -40,11 +46,21 @@ var seed_base:=0
 var last_combo:=[0,0]
 var combo_until:=[0,0]
 
-func _init(roster:Array,pick:Array,difficulty:int,kind:int,source:Array=[],shared_seed:=0):
+func _init(roster:Array,pick:Array,difficulty:int,kind:int,source:Array=[],shared_seed:=0,seats:Array=[]):
 	packs=roster
 	ids=pick.duplicate()
 	tier=2 if kind==ENDLESS else difficulty
 	mode=kind
+	if kind in [SOLO,ENDLESS,LAB]: drivers[1]=tier
+	if kind==SOLO and not seats.is_empty():
+		drivers=seats.duplicate()
+		var humans:=drivers.count(HUMAN)
+		spectator=humans==0
+		if humans==1:
+			human_seat=drivers.find(HUMAN)
+			tier=drivers[1-human_seat]
+		else:
+			mode=LOCAL
 	archive=source if kind==REPLAY else []
 	stats=[Sim.blank(),Sim.blank()]
 	seed_base=shared_seed if shared_seed>0 else randi_range(1,0xffffff)
@@ -67,7 +83,8 @@ func begin_round()->void:
 		sim.fighters[1].x=996
 		session.base=sim.snapshot()
 		round_no=1
-	brain=Brain.new(1,tier,seed_base+round_no)
+	left_brain=Brain.new(0,drivers[0],seed_base+round_no+65537) if drivers[0]>=0 else null
+	brain=Brain.new(1,drivers[1],seed_base+round_no) if drivers[1]>=0 else null
 	session.providers=[human_one,opponent]
 	if mode==REPLAY:
 		if archive[0] is Dictionary:
@@ -85,11 +102,12 @@ func begin_round()->void:
 	combo_until=[0,0]
 
 func human_one(_state)->int:
+	if left_brain: return left_brain.sample(_state)
 	if recording: return 0
 	return player_masks[0]
 
 func opponent(state)->int:
-	if mode==LOCAL: return player_masks[1]
+	if drivers[1]==HUMAN: return player_masks[1]
 	if mode==LAB:
 		if recording:
 			tape.append(player_masks[0])
@@ -193,4 +211,4 @@ func step(a:int,b:int,by_frame:=false)->void:
 		outro=93
 
 func recap()->Dictionary:
-	return {"elapsed":sim.elapsed,"ids":ids.duplicate(),"tier":tier,"archive":archive,"mode":mode,"wins":wins.duplicate(),"stats":stats.duplicate(true)}
+	return {"drivers":drivers.duplicate(),"human_seat":human_seat,"spectator":spectator,"elapsed":sim.elapsed,"ids":ids.duplicate(),"tier":tier,"archive":archive,"mode":mode,"wins":wins.duplicate(),"stats":stats.duplicate(true)}

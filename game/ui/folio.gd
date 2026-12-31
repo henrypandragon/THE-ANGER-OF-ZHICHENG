@@ -123,7 +123,7 @@ func _swap(page,id:int)->void:
 func paint(page,id:int,archive:bool,seat:int)->void:
 	_swap(page,id)
 	var selected:int=_slot(id)
-	var keyseat:=1 if not archive and page.mode==page.Match.LOCAL and seat==1 else 0
+	var keyseat:=1 if not archive and (page.mode==page.Match.LOCAL or (page.mode==page.Match.SOLO and page.drivers==[-1,-1])) and seat==1 else 0
 	var keys:Array=page.data.names(keyseat)
 	_labels=["自动",keys[7],keys[10],keys[8],keys[3]+" + "+keys[8]]
 	page.box(page.CANVAS,NAVY)
@@ -185,24 +185,25 @@ func _identity(page,id:int,alpha:float,seat:int)->void:
 	page.label(TITLE[id],81,379,25,accent,false,true)
 	page.box(Rect2(81,409,5,28),Color(OXBLOOD,alpha))
 	page.label("真名解放    /    剑气压制" if _revealed else _pack.tag,102,434,24,col)
-	var values:Array=[stats.hp,stats.atk,stats.def,stats.crit+(10 if _revealed else 0)]
-	for i in 4:
-		var yy:=490+53*i
-		page.label(["生命值","攻击力","防御力","暴击率"][i],80,yy,25,col)
-		page.label(["HP","ATK","DEF","CRIT"][i],171,yy-2,17,gold,false,true)
-		var amount:float=float(values[i])/[4000.0,200.0,130.0,50.0][i]
+	var values:Array=[stats.hp,stats.atk,stats.def,stats.pen,stats.crit+(10 if _revealed else 0)]
+	for i in values.size():
+		var yy:=478+43*i
+		page.label(["生命值","攻击力","防御力","穿透值","暴击率"][i],80,yy,25,col)
+		page.label(["HP","ATK","DEF","PEN","CRIT"][i],171,yy-2,17,gold,false,true)
+		var amount:float=float(values[i])/[4000.0,200.0,40.0,25.0,50.0][i]
 		for j in 15:
 			var x:=230+12*j
 			page.plate(Rect2(x,yy-19,11,16),Color(_ink,alpha*(0.9 if float(j)/15<amount else 0.2)),3.0)
-		page.label(str(values[i])+("%" if i==3 else ""),476,yy,32,col,true,true)
+		page.label(str(values[i])+("%" if i==4 else ""),476,yy,32,col,true,true)
 	page.line(82,674,507,674,Color(WARM,alpha*0.55),1)
-	page.label("暴击伤害   ×1.75",82,710,24,gold)
+	page.label("1 穿透抵消 1 防御，剩余每点防御减伤 1%",82,701,20,gold)
+	page.label("暴击伤害 ×1.75",82,730,21,gold)
 	var keys:Array=page.data.names(seat)
-	page.label("%s + %s   脱困     /     一格能量 · 冷却 8 秒"%[keys[6],keys[9]],82,749,21,col)
+	page.label("%s + %s   脱困     /     一格能量 · 冷却 8 秒"%[keys[6],keys[9]],82,758,21,col)
 
 
 func _tools(page,archive:bool,id:int)->void:
-	var title:String="角色档案" if archive else ["单人对战","训练模式","双人对战","","无尽挑战"][page.mode]
+	var title:String="角色档案" if archive else ["自由对战","训练模式","自由对战","","无尽挑战"][page.mode]
 	page.hot("back",Rect2(55,34,153,66))
 	page.plate(Rect2(55,34,153,66),OXBLOOD if page.hover=="back" else Color("091320cf"),9)
 	page.line(98,54,84,67,WHITE,2)
@@ -258,9 +259,55 @@ func _carousel(page,id:int,archive:bool,seat:int)->void:
 			page.line(x-8*direct,yy-17,x+9*direct,yy,col,3)
 			page.line(x+9*direct,yy,x-8*direct,yy+17,col,3)
 
+func _versus_picker(page)->void:
+	for i in 2:
+		var x:=70+i*730
+		var pack:Dictionary=page.roster[page.picks[i]]
+		var id:="seat%d"%i
+		var active:bool=page.pick_seat==i
+		var rect:=Rect2(x,919,337,88)
+		page.hot(id,rect)
+		page.plate(rect,Color("25364c") if active or page.hover==id else Color("121e2d"),8)
+		page.label("P%d"%(i+1),x+53,973,26,WARM,true)
+		page.label(pack.title,x+202,974,30,WHITE,true)
+		page.line(x,1006,x+330,1006,pack.accent if active else Color("645c51"),3)
+		if page.cursor==i: page.diamond(x+169,919,6,pack.accent)
+		var driver:int=page.drivers[i]
+		var focused:bool=page.cursor==2+2*i
+		var role:String="真人" if driver<0 else "人机 · "+page.Match.TIERS[driver]
+		var dx:=x+345
+		page.plate(Rect2(dx,919,290,88),Color("493527") if focused else Color("202736"),8)
+		for k in 2:
+			var key:="driver%d"%i+("-" if not k else "+")
+			var area:=Rect2(dx+(79 if k else 0),919,211 if k else 79,88)
+			page.hot(key,area)
+			var px:=dx+(254 if k else 36)
+			page.label("›" if k else "‹",px,976,40,WHITE if key==page.hover else WARM,true)
+		page.label(role,dx+145,972,25,WHITE if driver<0 else WARM,true)
+		if focused:
+			page.diamond(dx+145,919,6,WARM)
+			page.line(dx,1006,dx+283,1006,WARM,3)
+	page.label("VS",753,972,26,WARM,true)
+	var count:int=page.drivers.count(-1)
+	var key_hint:="双方独立选择难度，自动对战不计入个人纪录" if not count else ("真人使用第一套键位或触控" if count==1 else "P1 使用第一套键位，P2 使用第二套键位或手柄")
+	page.label("点左右箭头切换真人与四档人机    /    "+key_hint+"    /    ↑ ↓  选择项目    ← →  调整    Enter  确认",960,1050,21,MIST,true)
+
 func _picker(page)->void:
 	page.box(Rect2(0,896,1920,184),Color("09111cf3"))
 	page.line(72,896,1848,896,Color("786243"),1)
+	if page.mode==page.Match.SOLO: _versus_picker(page)
+	else: _training_picker(page)
+	var action:=Rect2(1472,915,372,90)
+	page.hot("start",action)
+	page.plate(action,Color("cb4024") if page.cursor==3 or page.hover=="start" else OXBLOOD,12)
+	page.line(1472,1005,1832,1005,WARM,2)
+	if page.cursor==3: page.diamond(1658,915,8,WARM)
+	var watch:bool=page.mode==page.Match.SOLO and not page.drivers.has(-1)
+	page.label("开始训练" if page.mode==page.Match.LAB else ("开始观战" if watch else "开始对战"),1643,972,33,WHITE,true)
+	page.line(1791,948,1803,960,WHITE,2)
+	page.line(1803,960,1791,972,WHITE,2)
+
+func _training_picker(page)->void:
 	for i in 2:
 		var x:=78+i*436
 		var active:bool=page.cursor==i
@@ -294,14 +341,6 @@ func _picker(page)->void:
 			if active and page.cursor==2: page.diamond(x+57,925,6,WARM)
 	else:
 		page.label("P2    方向键 + 小键盘 / 手柄",1158,970,24,MIST,true)
-	var action:=Rect2(1472,915,372,90)
-	page.hot("start",action)
-	page.plate(action,Color("cb4024") if page.cursor==3 or page.hover=="start" else OXBLOOD,12)
-	page.line(1472,1005,1832,1005,WARM,2)
-	if page.cursor==3: page.diamond(1658,915,8,WARM)
-	page.label("开始训练" if page.mode==page.Match.LAB else "开始对战",1643,972,33,WHITE,true)
-	page.line(1791,948,1803,960,WHITE,2)
-	page.line(1803,960,1791,972,WHITE,2)
 	var hint:="← →  切换角色 / 难度        ↑ ↓  选择项目        1 – 5  展开技能        Enter  确认        Esc  返回"
 	if page.cursor==2:
 		var strategy:String=["反应较慢，以短连段为主","主动防守，利用平台追击","预判重复动作，保留脱困能量","专属起手、确认连段、抓破绽反击"][page.difficulty]
@@ -341,7 +380,7 @@ func _text(value:String,x:float,y:float,fs:int,c:Color,align:=HORIZONTAL_ALIGNME
 	draw_string(SERIF,Vector2(x,y),value,align,w,fs,c)
 
 func _metrics()->String:
-	if art_id==8: return ["聚珠    /    上限 8 颗","左右倒错    /    持续 3 秒","冷却    /    10 秒","流星 130%    /    追斩 172%","真伤领域    /    3 – 7 秒"][expanded]
+	if art_id==8: return ["聚珠    /    上限 8 颗","左右倒错    /    持续 3 秒","冷却    /    10 秒","流星 %d%%    /    追斩 %d%%"%[roundi(_pack.moves[19].ratio*100),roundi(_pack.chase.ratio*100)],"真伤领域    /    3 – 7 秒"][expanded]
 	if expanded==0: return "被动生效    /    无需消耗"
 	if expanded==2: return "专属动作    /    无需消耗"
 	if expanded==1 and _pack.moves[13].kind=="call": return "召唤生命    /    2 000"

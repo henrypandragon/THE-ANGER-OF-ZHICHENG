@@ -50,7 +50,7 @@ func conditions(f:Dictionary,pos:Vector2,t:int,front:bool)->void:
 			diamond(p.x,p.y,35,Color("fff4cd"))
 			label("封",p.x,p.y+12,31,Color("aa1514"),true)
 	if front: return
-	if f.poison: toxic_foam(pos,t,88,238,10*f.stacks,1)
+	if f.poison: toxic_foam(pos,t,88,238,mini(10*f.stacks,24+2*f.stacks),1)
 	if f.form_ticks or f.boost or (f.act==21 and f.id==4 and not f.barrage):
 		var tone:=SUN if f.id==4 else ICE
 		var release:bool=f.act==21 and f.id==4 and not f.barrage

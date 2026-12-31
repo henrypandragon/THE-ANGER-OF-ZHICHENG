@@ -49,7 +49,7 @@ func run():
 	sim.fighters[1].x=1490
 	sim.fighters[1].eye_cd=500
 	app.advance_match(B.I,0)
-	for i in 38: app.advance_match(0,0)
+	for i in 8: app.advance_match(0,0)
 	await snap("meteor")
 	while not sim.fighters[1].stun and sim.projectiles: app.advance_match(0,0)
 	while sim.freeze: app.advance_match(0,0)

@@ -1,22 +1,33 @@
 extends "res://ui/screens.gd"
 var lobby=preload("res://ui/lobby.gd").new()
+var access=preload("res://ui/access.gd").new()
 var local_seat:=0
 var pad=preload("res://ui/touch_pad.gd").new()
 var portrait:=false
 var web_check:=0.0
 var temporary_save:=false
+var logout_until:=0
 
 func touch_enabled()->bool:
 	return OS.has_feature("web") and data.touch.enabled
 
 func _draw()->void:
+	if access.visible:
+		access.draw(self)
+		return
 	var swirl:=0.0
 	if screen==Screen.DUEL and data.levels[2]>0 and duel.sim.dance.is_empty() and duel.sim.result<0:
 		swirl=OracleFX.transition(duel.sim)
 	realm_vortex.render(swirl,minf(1.0,data.levels[2]*0.5))
 	super()
+	if screen==Screen.HOME and access.available and not lobby.open:
+		var who:String=access.link.nickname if access.link.account else "离线游玩"
+		button("account",who+"    /    F10  账号",Rect2(1335,53,495,72),false,24)
 	if screen==Screen.DUEL and (OS.has_feature("web") or test_mode) and data.touch.enabled: pad.paint(self)
 	if lobby.open: lobby.render(self)
+	if logout_until>Time.get_ticks_msec():
+		plate(Rect2(522,93,876,94),Color("070d19f5"))
+		label("再次按 F10 退出账号并返回标题画面",960,153,30,GOLD,true)
 	if temporary_save and screen==Screen.HOME: label("浏览器未启用持久存储，纪录可能仅本次有效",1100,1029,23,GOLD,true)
 
 var held_edges:=[0,0]
@@ -30,6 +41,7 @@ var lab_power:=300
 func _ready()->void:
 	super()
 	add_child(folio)
+	access.install(self)
 	lobby.install(self)
 	pad.configure(data.touch)
 	if OS.has_feature("web"):
@@ -62,6 +74,7 @@ func _notification(what:int)->void:
 
 func shutdown()->void:
 	if lobby.open: lobby.net.room.stop()
+	access.link.close()
 	silent=true
 	speech.clear_lines()
 	hush()
@@ -95,6 +108,7 @@ func lose_focus()->void:
 
 func _process(dt:float)->void:
 	realm_vortex.monitor_frame(dt)
+	access.link.poll()
 	lobby.poll(self)
 	if OS.has_feature("web"):
 		web_check-=dt
@@ -125,18 +139,21 @@ func run_tick(by_frame:=false)->void:
 	var p1=-1
 	var p2=-1
 	if pads.size()>0:
-		if mode==Match.LOCAL and not lobby.open and pads.size()==1: p2=pads[0]
+		if duel.mode==Match.LOCAL and not lobby.open and pads.size()==1: p2=pads[0]
 		else: p1=pads[0]
 	if pads.size()>1: p2=pads[1]
 	var one:int=B.human(data.keys[0],p1)|held_edges[0]
 	if touch_enabled(): one|=pad.sample()
-	var two:int=B.human(data.keys[1],p2)|held_edges[1] if mode==Match.LOCAL else 0
+	var two:int=B.human(data.keys[1],p2)|held_edges[1] if duel.mode==Match.LOCAL else 0
 	held_edges=[0,0]
 	if lobby.open:
 		if lobby.net.step(one) and screen==Screen.DUEL:
 			speech.advance(duel,0 if silent else data.voice_level)
 			process_combat()
 		return
+	if duel.mode==Match.SOLO and local_seat==1:
+		two=one
+		one=0
 	advance_match(one,two,by_frame)
 
 func advance_match(one:int,two:int,by_frame:=false)->void:
@@ -155,9 +172,9 @@ func advance_match(one:int,two:int,by_frame:=false)->void:
 		if mode==Match.ENDLESS:
 			var book=duel.stats[0]
 			best_update=data.record_run(run_key(picks),{"points":Endless.points(book),"elapsed":duel.sim.elapsed,"best":book.best,"damage":book.damage*3,"tech":book.tech})
-		if mode==Match.SOLO:
-			var points=Sim.breakdown(duel.stats[0])[2]
-			best_update=data.record(roster[picks[0]].id,difficulty,points)
+		if duel.mode==Match.SOLO:
+			var points=Sim.breakdown(duel.stats[local_seat])[2]
+			best_update=data.record(roster[picks[local_seat]].id,duel.tier,points)
 		goto(Screen.RESULT)
 
 func goto(target:int,index:=0)->void:
@@ -188,7 +205,8 @@ func new_match()->void:
 	if mode==Match.REPLAY:
 		duel=Match.new(roster,latest.ids,latest.tier,mode,latest.archive)
 	else:
-		duel=Match.new(roster,picks,difficulty,mode)
+		duel=Match.new(roster,picks,difficulty,mode,[],0,drivers if mode==Match.SOLO else [])
+	local_seat=duel.human_seat
 	if mode==Match.LAB: duel.sim.set_training_power(lab_power)
 	duel.key_labels=data.names(0)
 	reset_stage()
@@ -205,6 +223,9 @@ func close_replay()->void:
 	if OS.get_cmdline_user_args().has("--demo") and duel.done:
 		print("DEMO finished ",duel.wins," replay exact ",duel.stats==latest.stats)
 	mode=latest.mode
+	if mode in [Match.SOLO,Match.LOCAL] and latest.has("drivers"):
+		mode=Match.SOLO
+		drivers=latest.drivers.duplicate()
 	picks=latest.ids.duplicate()
 	difficulty=latest.tier
 	goto(replay_return,2 if replay_return==Screen.RESULT else 0)
@@ -212,7 +233,7 @@ func close_replay()->void:
 func commands()->void:
 	library_return=screen
 	if screen==Screen.DUEL: library_return=Screen.PAUSE
-	if screen!=Screen.ARCHIVE: dossier=picks[pick_seat if screen==Screen.PICK else 0]
+	if screen!=Screen.ARCHIVE: dossier=picks[pick_seat if screen==Screen.PICK else local_seat if screen in [Screen.PAUSE,Screen.DUEL] else 0]
 	guide_page=0
 	return_cursor=cursor
 	goto(Screen.MOVES)
@@ -259,21 +280,30 @@ func toggle_form()->void:
 	if screen==Screen.THEATER: gallery_frame=mini(gallery_frame,gallery_ids().size()-1)
 	sfx(SLASH,-19,1.36)
 
+func cycle_driver(side:int,delta:int)->void:
+	choose_seat(side)
+	cursor=2+2*side
+	drivers[side]=posmod(drivers[side]+1+delta,Match.TIERS.size()+1)-1
+
 func change(delta:int,horizontal:bool)->void:
 	match screen:
 		Screen.OFFLINE: cursor=posmod(cursor+delta,LOCAL_NAMES.size())
-		Screen.HOME: cursor=posmod(cursor+delta,HOME_NAMES.size())
+		Screen.HOME:
+			cursor=posmod(cursor+delta,HOME_NAMES.size())
+			if OS.has_feature("web") and cursor==1: cursor=2 if delta>0 else 0
 		Screen.PICK:
 			if horizontal:
 				if cursor<2:
 					choose_seat(cursor)
 					picks[cursor]=posmod(picks[cursor]+delta,roster.size())
 					preview_form=false
+				elif mode==Match.SOLO and cursor in [2,4]: cycle_driver((cursor-2)/2,delta)
 				elif cursor==2: difficulty=posmod(difficulty+delta,Match.TIERS.size())
 			else:
-				cursor=posmod(cursor+delta,4)
-				if mode in [Match.LOCAL,Match.ENDLESS] and cursor==2: cursor+=delta
+				var order:=[0,2,1,4,3] if mode==Match.SOLO else ([0,1,2,3] if mode==Match.LAB else [0,1,3])
+				cursor=order[posmod(order.find(cursor)+delta,order.size())]
 				if cursor<2: choose_seat(cursor)
+				elif mode==Match.SOLO and cursor in [2,4]: pick_seat=(cursor-2)/2
 		Screen.ARCHIVE,Screen.MOVES:
 			if horizontal or screen==Screen.MOVES:
 				dossier=posmod(dossier+delta,roster.size())
@@ -463,6 +493,9 @@ func press(key:int)->void:
 			if screen==Screen.HOME: notices.popup_centered()
 
 func pointer(code:String)->void:
+	if code=="account" and screen==Screen.HOME and not lobby.open:
+		access.show(self)
+		return
 	if code=="online":
 		lobby.enter(self)
 		return
@@ -486,6 +519,8 @@ func pointer(code:String)->void:
 			cursor=pick_seat
 			picks[pick_seat]=id
 		sfx(PARRY,-26,1.8,0.025)
+	elif code.begins_with("driver") and mode==Match.SOLO:
+		cycle_driver(code[6].to_int(),-1 if code.ends_with("-") else 1)
 	elif code.begins_with("seat"): choose_seat(code.substr(4).to_int())
 	elif code.begins_with("skill"): folio.select_skill(code.substr(5).to_int())
 	elif code.begins_with("row"):
@@ -521,6 +556,18 @@ func pointer(code:String)->void:
 
 func _input(e:InputEvent)->void:
 	if notices and notices.visible: return
+	if access.visible:
+		access.input(self,e)
+		return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F10 and access.available:
+		if screen==Screen.HOME and not lobby.open:
+			access.show(self,access.link.account=="")
+		elif access.link.account:
+			if Time.get_ticks_msec()<logout_until:
+				logout_until=0
+				access.link.logout()
+			else: logout_until=Time.get_ticks_msec()+2600
+		return
 	if lobby.open and not lobby.net.playing:
 		lobby.input(self,e)
 		return

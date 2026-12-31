@@ -1,9 +1,10 @@
 extends RefCounted
 const Frames=preload("res://characters/tong_frames.gd")
 const PROFILE={
-	"stats":{"crit":18,"hp":4000,"atk":165,"def":116,"power":100},
+	"roar_multiplier":1.20,
+	"stats":{"crit":18,"hp":4000,"atk":165,"def":26,"pen":12,"power":100},
 	"passive":{"name":"拳尺相接","desc":"地面与空中普攻吸取实际伤害的 10% 回复生命。拳击后接戒尺，该击伤害 ×1.15，每段连击限一次，与战吼乘算。战吼期间暴击率从 18% 提至 30%。"},
-	"special":{"name":"铁拳制裁","desc":"近距离挥出铁拳，将敌人击飞。可接在冲撞之后，享受战吼强化。"},
+	"special":{"name":"铁拳制裁","desc":"挥出攻击力 200% 的铁拳，将敌人击飞。可接在冲撞之后，享受战吼强化。"},
 	"ultimate":{"name":"万管归宗","desc":"召唤水管列阵。首管命中后锁定敌人，群管交错穿袭，最后齐射。"},
 	"fist_moves":[0,1,4,6,8,9,11,12,19,22],
 	"ruler_moves":[2,3,5,7,10,13,14,17,18,20,23],
@@ -20,7 +21,7 @@ const PROFILE={
 		13:{"kind":"cut","start":10,"reach":305,"ratio":0.68,"step":4},
 		14:{"reach":246},15:{"kind":"flame","start":18,"active":23,"end":12,"step":0,"push":4,"lift":0,"reach":600,"ratio":0.85},
 		16:{"kind":"thrust","step":20,"start":11,"push":6,"lift":0,"reach":187},
-		17:{"reach":320},18:{"reach":415},19:{"reach":275},
+		17:{"reach":320},18:{"reach":415},19:{"reach":275,"ratio":2.00},
 		21:{"kind":"pipes","start":22,"active":12,"step":0,"reach":720,"end":31},
 		23:{"reach":204}
 	}

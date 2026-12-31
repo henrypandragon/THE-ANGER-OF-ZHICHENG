@@ -4,9 +4,9 @@ enum Screen { HOME, PICK, DUEL, PAUSE, MOVES, RECORDS, OPTIONS, RESULT, KEYS, TH
 const Endless=Sim.Endless
 const HOME_NAMES=["单机模式","联机模式","按键招式","角色档案","战斗记录","游戏设置","退出游戏"]
 const HOME_EN=["OFFLINE","ONLINE   /   N","COMMANDS","FIGHTERS","RECORDS","OPTIONS","EXIT"]
-const LOCAL_NAMES=["单人对战","训练模式","双人对战","无尽挑战"]
-const LOCAL_EN=["ARCADE","TRAINING","VERSUS","ENDLESS"]
-const LOCAL_MODES=[Match.SOLO,Match.LAB,Match.LOCAL,Match.ENDLESS]
+const LOCAL_NAMES=["自由对战","训练模式","无尽挑战"]
+const LOCAL_EN=["VERSUS","TRAINING","ENDLESS"]
+const LOCAL_MODES=[Match.SOLO,Match.LAB,Match.ENDLESS]
 const ANIM_NAMES=["待机","预备","架刀","攻击","后坐","收势","奔跑","跨步","腾空","受击","挑斩","下扫","蓄力","正斩","回斩","突刺","空劈","终结"]
 const LEVELS=["静音","极低","低","中低","适中","中","中高","较高","高","强","最大"]
 var screen:=Screen.HOME
@@ -17,6 +17,7 @@ var pick_seat:=0
 var preview_form:=false
 var folio:=preload("res://ui/folio.gd").new()
 var difficulty:=1
+var drivers:=[Match.HUMAN,1]
 var previous:=Screen.HOME
 var dossier:=0
 var guide_page:=0
@@ -65,10 +66,14 @@ func home_screen()->void:
 	if offline:
 		button("back","‹    返回首页",Rect2(93,830,244,68),hover=="back",26)
 		label("单机模式     /     O F F L I N E",101,310,24,GOLD)
+		if cursor==0: label("双人同屏、挑战人机或观看人机对战",103,730,24,GOLD)
 	else:
 		line(99,489,553,489,Color("94775793"))
 		diamond(561,489,4,GOLD)
 	for i in names.size():
+		if not offline and i==1 and OS.has_feature("web"):
+			label("网页版    /    仅限单机",139,429,27,GOLD)
+			continue
 		var big:=offline or i<2
 		var y:=402+i*104 if offline else (333+i*99 if big else 565+(i-2)*81)
 		var active:=cursor==i
@@ -85,7 +90,7 @@ func home_screen()->void:
 		label("FULLSCREEN" if full else english[i],363+diff,y-6,18,IVORY if active else Color("c7ae8d"),false,true)
 	box(Rect2(98,957,6,25),RED)
 	label("点击选项进入    /    设置可调整触控" if OS.has_feature("web") and data.touch.enabled else "↑ ↓   选择      Enter   确认      F11   全屏",123,979,23,DIM)
-	label("正式版    /    v"+str(ProjectSettings.get_setting("application/config/version"))+"           L   许可信息",98,1028,20,Color("c5b192"))
+	label(("开发版" if "-" in str(ProjectSettings.get_setting("application/config/version")) else "正式版")+"    /    v"+str(ProjectSettings.get_setting("application/config/version"))+"           L   许可信息",98,1028,20,Color("c5b192"))
 	box(Rect2(1762,744,65,250),Color("090f16ed"))
 	draw_rect(Rect2(1768,750,53,238),Color("b48e59"),false,1.5)
 	for i in 4: label("第七码头"[i],1794,803+i*51,29,IVORY,true)
@@ -297,10 +302,11 @@ func solo_records()->void:
 
 func result_screen()->void:
 	var win:bool=latest.wins[0]==2
-	var s=latest.stats[0]
+	var player:int=latest.get("human_seat",0)
+	var s=latest.stats[player]
 	var score=Sim.breakdown(s)
 	var local:bool=latest.mode==Match.LOCAL
-	var title:=("P1 获胜" if win else "P2 获胜") if local else ("战斗胜利" if win else "战斗失利")
+	var title:=("P1 获胜" if win else "P2 获胜") if local else ("战斗胜利" if latest.wins[player]==2 else "战斗失利")
 	var survival:bool=latest.mode==Match.ENDLESS
 	if survival:
 		header("无尽挑战   /   "+Endless.clock(latest.elapsed),"E N D L E S S    /    LV. %02d"%(Endless.level(latest.elapsed)+1))
@@ -312,9 +318,12 @@ func result_screen()->void:
 	label(victor.title,385,801,47,victor.accent,true)
 	box(Rect2(779,226,1057,614),Color("080e19eb"))
 	if local:
-		label("本地双人",865,308,30,GOLD)
-		label("P1",1358,308,32,IVORY,true)
-		label("P2",1625,308,32,IVORY,true)
+		var watching:bool=latest.get("spectator",false)
+		label("人机观战" if watching else "本地双人",865,308,30,GOLD)
+		for side in 2:
+			var tag:="P%d"%(side+1)
+			if watching: tag+="  "+Match.TIERS[latest.drivers[side]]
+			label(tag,1358+267*side,308,28,IVORY,true)
 		for k in 2:
 			var v=latest.stats[k]
 			var stats=[["胜局",latest.wins[k]],["总伤害",v.damage],["最高连击",v.best],["最高连段伤害",v.peak],["完美防反",v.parry],["命中次数",v.hits]]
@@ -327,7 +336,7 @@ func result_screen()->void:
 			label("个人最高",860,392,26,DIM)
 			label(str(data.endurance[run_key(latest.ids)].points),860,467,46,GOLD)
 		else:
-			label("综合评级",860,311,31,GOLD)
+			label("P%d   综合评级"%(player+1),860,311,31,GOLD)
 			label(score[3],1000,469,126,GOLD,true,true)
 		label("伤害分            %d"%score[0],1280,318,30,IVORY)
 		label("操作分            %d"%score[1],1280,390,30,IVORY)

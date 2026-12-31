@@ -5,7 +5,14 @@ const PERCENT=[0,30,65,100,140,185,235,325]
 const LENGTH=169
 const INTRO=36
 const BLOOD_NAMES=["暴血","二度暴血","三度爆血"]
-const BLOOD_BONUS=15
+const BLOOD_BONUS=10
+const SUMMON_RADIUS=960
+const SPECTER_CD=300
+
+static func in_range(f:Dictionary,x:int,y:int)->bool:
+	var dx:int=f.x-x
+	var dy:int=f.y-y
+	return dx*dx+dy*dy<=SUMMON_RADIUS*SUMMON_RADIUS
 
 # Dragon entry grants the first rank. Only subsequent paid casts add ranks.
 static func blood_rank(f:Dictionary)->int:
@@ -36,6 +43,7 @@ static func descend(sim,f:Dictionary,enemy:Dictionary)->void:
 	f.intro_ticks=INTRO
 	f.dragon_defense=900
 	f.spec_cd=0
+	f.summon_cd=0
 	var restored:=0
 	f.x=enemy.x
 	f.y=enemy.y-520

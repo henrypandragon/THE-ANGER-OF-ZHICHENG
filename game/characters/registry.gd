@@ -33,7 +33,7 @@ const UTILITY={
 	"oracle":["道法自然","获得 2 珠并回复 15% 最大生命。10 秒内增伤 15%、减伤 10%。冷却 10 秒。"],
 	"mark":["易位","命中留印后瞬移至对手身后，1.5 秒内追击命中，6 秒内攻击 ×1.15、暴击率升至 50%。"],
 	"ammo":["装填","补满枪剑弹药，远程射击消耗弹药。"],
-	"roar":["战吼","地面蓄势 0.6 秒，可打断。6 秒内拳尺伤害 +12%、跑速 +10%、暴击率升至 30%，火浪更远。冷却 15 秒。"],
+	"roar":["战吼","地面蓄势 0.6 秒，可打断。6 秒内拳尺攻击力 +20%、跑速 +10%、暴击率升至 30%，火浪更远。冷却 15 秒。"],
 	"shengjun":["整理教案","强化下次粉笔投掷，射程增加 300。冷却 10 秒。"],
 	"saber":["风王疾步","向前快速突进，短暂无敌。冷却 5 秒。"],
 	"guoshi":["穿身墨步","穿过对手切换位置，短暂无敌。冷却 4 秒。"]
@@ -89,7 +89,7 @@ static func build(packs:Array=PACKS)->Array:
 				pack.sequences[action].append(18+pack.cels.size())
 				pack.cels.append(frame)
 		pack.moves=[]
-		assert(pack.stats.hp>0 and pack.stats.atk>0 and pack.stats.def>0 and pack.stats.power in [100,300])
+		assert(pack.stats.hp>0 and pack.stats.atk>0 and pack.stats.def>=0 and pack.stats.def<=100 and pack.stats.pen>=0 and pack.stats.power in [100,300])
 		assert(pack.names[19]==pack.special.name and pack.names[21]==pack.ultimate.name)
 		for skill in [pack.passive, pack.special, pack.ultimate]:
 			assert(not skill.desc.is_empty() and not skill.name.is_empty())
@@ -131,6 +131,12 @@ static func build(packs:Array=PACKS)->Array:
 			var alt:Dictionary=profile.merged(profile.alternate,true)
 			alt.erase("alternate")
 			pack.dragon=build([alt])[0]
+			# The summoned companion keeps its own v0.8.2 attacks.
+			pack.companion=pack.dragon.duplicate()
+			pack.companion.moves=pack.dragon.moves.duplicate(true)
+			for i in [0,2,6,15]:
+				var base:float=alt.overrides.get(i,{}).get("ratio",BASE[i][1])
+				pack.companion.moves[i].ratio=snappedf(base*1.50,0.001)
 		configure(pack)
 		result.append(pack)
 	return result

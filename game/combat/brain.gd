@@ -72,7 +72,7 @@ func sample(sim)->int:
 	var answer:=choose(f,view,sim.profile(f))
 	if f.bound and level in [1,2] and f.power>=100 and f.stun<120-delay and roll(100)<10*level:
 		answer=B.O|B.L
-	if f.burst_cd and answer==(B.O|B.L): answer=0
+	if (f.burst_cd or Sim.Oracle.trapped(sim,f)) and answer==(B.O|B.L): answer=0
 	if not (f.stun or f.down or f.lock or f.dash) and f.act<0:
 		var gap:=absi(f.x-view[0])
 		if f.ring>=1000 and gap<275 and absi(f.y-view[1])<135 and (level>=2 or roll(100)<34): answer=B.DOWN|B.I
@@ -81,6 +81,9 @@ func sample(sim)->int:
 	if f.id==5 and answer&B.U and not answer&B.J and not f.window:
 		if (f.dragon and f.wrath_cd) or (not f.dragon and (f.power<300 or not sim.allies[seat].is_empty())):
 			answer=(B.J if absi(f.x-view[0])<210 else (B.RIGHT if view[0]>f.x else B.LEFT))
+	if f.id==5 and answer&B.I and not answer&(B.DOWN|B.UP):
+		if f.summon_cd or (not f.dragon and (not f.ground or not Sim.Twins.in_range(f,view[0],view[1]))):
+			answer=B.J if absi(f.x-view[0])<175 else (B.RIGHT if view[0]>f.x else B.LEFT)
 	if f.id==6 and not (f.stun or f.lock or f.down or f.dash):
 		var dx:int=view[0]-f.x
 		var walk:int=B.RIGHT if dx>0 else B.LEFT
@@ -180,7 +183,7 @@ func choose(f:Dictionary,v:Array,p:Dictionary)->int:
 		if f.dragon and f.ring==1000 and dist<510 and absi(above)<130: return B.DOWN|B.I
 		if f.power>=100 and r<[24,45,75,88][level]:
 			if f.ground and not f.dragon and not f.summon_cd and f.hp*2>p.stats.hp: return B.I
-			if f.dragon and dist>380 and f.power<260: return B.I
+			if f.dragon and not f.summon_cd and dist>380 and f.power<260: return B.I
 		if not f.spec_cd and dist>360 and dist<690 and r<38: return B.SPEC
 	if p.trait=="shengjun" and absi(above)<114 and not f.lock:
 		if f.ring==1000 and dist<=895 and (v[8] or r<45): return B.DOWN|B.I

@@ -28,7 +28,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: signal
+          sparse-checkout: |
+            signal
+            link
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: link/go.mod
+          cache-dependency-path: link/go.sum
+      - name: Test and build the embedded game network
+        shell: pwsh
+        run: |
+          Set-Location link
+          ./build.ps1 -Output ../network-bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: network-bin
+          path: network-bin/
+          if-no-files-found: error
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -90,7 +106,7 @@ jobs:
           "$RUNNER_TEMP/room/bin/python" signal/server.py &
           rendezvous=$!
           trap 'kill "$rendezvous" || true' EXIT
-          for suite in quick_room release_gate sage sage_ui sage_performance update08 version08 ui08 rtc08 network08 twins_test twins_ui passives07 mechanics07 menu07 mechanics06 combat_test menu06 keys_051 voice_test skybridge_test tong_test ui_run; do
+          for suite in balance083 versus083 link083 quick_room release_gate sage sage_ui sage_performance update08 version08 ui08 rtc08 network08 twins_test twins_ui passives07 mechanics07 menu07 mechanics06 combat_test menu06 keys_051 voice_test skybridge_test tong_test ui_run; do
             timeout 180 godot --headless --path game --script "res://tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
             ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/$suite.log" || exit 1
           done
@@ -99,8 +115,8 @@ jobs:
           for file in builds/web/index.{html,wasm,js,pck} builds/release/*.exe; do test -s "$file"; done
           test "$(du -sb builds/web | cut -f1)" -lt 1000000000
           cp docs/release-notes.md builds/release/
-          cp docs/0.8.md builds/release/Readme.txt
-          cp docs/online.md builds/release/Online-Guide.txt
+          cp docs/0.8.3.md builds/release/Readme.txt
+          pwsh -NoProfile -File docs/build-online-guide.ps1 -Output builds/release
           cp signal/*.cmd builds/release/
           cp game/addons/webrtc_native/LICENSE.* builds/release/
           cd builds/release
@@ -131,6 +147,10 @@ jobs:
           path: release
       - uses: actions/download-artifact@v4
         with:
+          name: network-bin
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
           name: friend-room
           path: release/FriendRoom
       - uses: actions/download-artifact@v4
@@ -144,11 +164,13 @@ jobs:
         run: |
           cd release
           test -s FriendRoom/FriendRoom.exe
+          test -s ZhichengLink.exe
           mkdir web
           tar -xf ../site/artifact.tar -C web
           test -s web/index.pck
-          zip -qr The-ANGER-OF-ZHICHENG.zip *.exe *.dll LICENSE.* Host-LAN.cmd Readme.txt Online-Guide.txt FriendRoom
-          zip -qr Zhicheng-Web.zip web FriendRoom *.cmd Readme.txt Online-Guide.txt
+          test -s Online-Guide.html && test -s Online-Guide.txt
+          zip -qr The-ANGER-OF-ZHICHENG.zip *.exe *.dll LICENSE.* Host-LAN.cmd Readme.txt Online-Guide.txt Online-Guide.html FriendRoom
+          zip -qr Zhicheng-Web.zip web FriendRoom Preview-Local.cmd Readme.txt
           printf '{"tag_name":"v%s"}\n' "$VERSION" > version.json
           sha256sum *.zip > SHA256SUMS.txt
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
@@ -161,6 +183,6 @@ jobs:
           VERSION: ${{ inputs.version }}
           SITE: ${{ steps.deploy.outputs.page_url }}
         run: |
-          printf '[在线游玩](%s) · [Windows 离线版](https://github.com/%s/releases/download/v%s/The-ANGER-OF-ZHICHENG.zip) · [对应源码](https://github.com/%s/tree/%s) · [更新记录](https://github.com/%s/blob/%s/CHANGELOG.md)\n\n' "$SITE" "$GITHUB_REPOSITORY" "$VERSION" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > notes.md
+          printf '[网页版单机](%s) · [Windows 离线版](https://github.com/%s/releases/download/v%s/The-ANGER-OF-ZHICHENG.zip) · [对应源码](https://github.com/%s/tree/%s) · [更新记录](https://github.com/%s/blob/%s/CHANGELOG.md)\n\n' "$SITE" "$GITHUB_REPOSITORY" "$VERSION" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > notes.md
           cat release/release-notes.md >> notes.md
           gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes.md --draft=false --latest

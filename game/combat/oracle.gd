@@ -26,7 +26,7 @@ static func confine(sim,entering:=false)->void:
 	if not active(sim): return
 	for f in sim.fighters+sim.allies:
 		if f.is_empty(): continue
-		f.x=clampi(f.x,LEFT,RIGHT)
+		f.x=clampi(f.x,sim.realm_bounds.x,sim.realm_bounds.y)
 		if entering:
 			f.y=sim.FLOOR
 			f.vy=0
@@ -52,6 +52,10 @@ static func tick(sim)->void:
 			for i in packets:
 				if d.hp<=0: break
 				f.true_hits+=sim.damage(f,d,1)
+# Keep the movement and escape rules active through the last damage tick.
+static func finish_tick(sim)->void:
+	for f in sim.fighters:
+		if not f.realm or f.reveal_ticks: continue
 		f.realm-=1
 		if not active(sim):
 			f.warp_exit=24
@@ -63,6 +67,13 @@ static func begin(sim,f:Dictionary)->void:
 	f.realm=f.realm_size
 	f.reveal_ticks=REVEAL
 	f.true_hits=0
+	if entering:
+		# Slide the usual arena under the pair. Widen only for unusually long gaps.
+		var lo:=mini(sim.fighters[0].x,sim.fighters[1].x)
+		var hi:=maxi(sim.fighters[0].x,sim.fighters[1].x)
+		var span:=maxi(RIGHT-LEFT,hi-lo)
+		var start:=clampi(LEFT,hi-span,lo)
+		sim.realm_bounds=Vector2i(start,start+span)
 	confine(sim,entering)
 	sim.event("realm_start",f,f.realm,"数域")
 

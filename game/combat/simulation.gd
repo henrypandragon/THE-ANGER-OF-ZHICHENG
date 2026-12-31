@@ -40,6 +40,7 @@ var fighters:Array=[]
 var events:Array=[]
 var frame:=0
 var left:=CLOCK
+var realm_bounds:=Vector2i(Oracle.LEFT,Oracle.RIGHT)
 var freeze:=0
 var result:=-1
 var training:=false
@@ -64,7 +65,7 @@ func seed_crits(value:int)->void:
 
 func crit_rate(f:Dictionary)->int:
 	var p=roster[f.id]
-	return Critical.rate(f,p.stats.crit,p.trait)
+	return Critical.rate(f,profile(f).stats.crit,p.trait)
 
 func roll_crit(a:Dictionary)->bool:
 	return Critical.roll(a,crit_rate(a))
@@ -128,7 +129,7 @@ func set_training_power(value:int)->void:
 			f.power=roster[f.id].stats.power if value<0 else value
 
 func snapshot()->Dictionary:
-	return {"crit_seed":crit_seed,"allies":allies.duplicate(true),"endless":endless,"elapsed":elapsed,"recent":recent.duplicate(true),"fighters":fighters.duplicate(true),"left":left,"freeze":freeze,"frame":frame,"result":result,
+	return {"realm_bounds":realm_bounds,"crit_seed":crit_seed,"allies":allies.duplicate(true),"endless":endless,"elapsed":elapsed,"recent":recent.duplicate(true),"fighters":fighters.duplicate(true),"left":left,"freeze":freeze,"frame":frame,"result":result,
 		"score":score.duplicate(true),"last_hit":last_hit,"best_string":best_string,"training":training,
 		"training_power":training_power,"projectiles":projectiles.duplicate(true),"dance":dance.duplicate(true)}
 
@@ -164,6 +165,9 @@ func ingest(f:Dictionary,mask:int)->void:
 		edge|=B.L|B.O
 	elif edge&(B.J|B.U) and mask&B.O:
 		edge|=B.O
+	if Oracle.trapped(self,f) and edge&(B.L|B.O)==(B.L|B.O):
+		edge&=~(B.L|B.O)
+		f.ttl=0
 	if edge&~B.DIR:
 		f.buffer=edge|(mask&B.DIR)
 		# A queued strike should survive the crossing's face change on tick 13.
@@ -242,6 +246,7 @@ func step(one:int,two:int)->void:
 	tick_projectiles()
 	Oracle.confine(self)
 	if dance.is_empty(): settle()
+	if Oracle.active(self): Oracle.finish_tick(self)
 
 func settle()->void:
 	# Simultaneous knockouts, fuses and the round timer settle once all
@@ -302,6 +307,7 @@ func clear_combo(f:Dictionary)->void:
 	f.used=false
 
 func profile(f:Dictionary)->Dictionary:
+	if f.get("helper",false): return roster[f.id].companion
 	return roster[f.id].dragon if f.dragon else roster[f.id]
 
 func can_transform(f:Dictionary)->bool:
@@ -317,13 +323,14 @@ func armored(f:Dictionary)->bool:
 
 func charge(f:Dictionary,id:int,blocked:bool)->void:
 	if id==21 or f.get("helper",false): return
-	var n:=67 if id==19 else (36 if id<=11 else 54)
-	if blocked: n=roundi(n*0.3)
-	if f.form_ticks: n=roundi(n*1.5)
-	f.ring=mini(RING_MAX,f.ring+n)
+	var base:=67 if id==19 else (36 if id<=11 else 54)
+	var gain:=base*1.25
+	if blocked: gain*=0.3
+	if f.form_ticks: gain*=1.5
+	f.ring=mini(RING_MAX,f.ring+roundi(gain))
 
 func can_escape(f:Dictionary)->bool:
-	return not f.burst_cd and f.power>=100 and f.stun>0 and f.combo>0 and not f.used and dance.is_empty()
+	return not Oracle.trapped(self,f) and not f.burst_cd and f.power>=100 and f.stun>0 and f.combo>0 and not f.used and dance.is_empty()
 
 func advance(f:Dictionary,enemy:Dictionary)->void:
 	var p=profile(f)
@@ -592,8 +599,12 @@ func advance(f:Dictionary,enemy:Dictionary)->void:
 				event("hint",f,0,"冲拳冷却中" if f.dragon else ("落地后召唤" if not f.ground else "奶龙已在场"))
 				f.ttl=0
 				return
-		if id==19 and p.moves[id].kind=="summon" and (f.summon_cd or not f.ground):
-			event("hint",f,0,"通灵冷却中" if f.summon_cd else "落地后通灵")
+		if id==19 and f.id==5 and f.summon_cd:
+			event("hint",f,0,"剑拳追袭冷却中" if f.dragon else "通灵冷却中")
+			f.ttl=0
+			return
+		if id==19 and p.moves[id].kind=="summon" and (not f.ground or not Twins.in_range(f,enemy.x,enemy.y)):
+			event("hint",f,0,"落地后通灵" if not f.ground else "通灵距离不足 · 靠近至半屏内")
 			f.ttl=0
 			return
 		if p.moves[id].cost>f.power:
@@ -714,6 +725,7 @@ func start_move(f:Dictionary,id:int,chasing:=false)->void:
 			f.wrath_cd=300
 			Twins.warp(f,target(f))
 		"specter":
+			f.summon_cd=Twins.SPECTER_CD
 			f.chase=0
 			Twins.phantom(f,target(f))
 		"follow_fist":
@@ -725,6 +737,10 @@ func start_move(f:Dictionary,id:int,chasing:=false)->void:
 		"twins": Twins.begin_duet(self,f)
 	score[f.seat].casts+=1
 	event("move",f,id,roster[f.id].awakened.name if f.barrage else m.name)
+	# The active move clock increments before checking startup on later ticks.
+	if m.kind in PROJECTILE_SPEED and m.start==0:
+		launch(f,m)
+		event("swing",f,id)
 
 func motion(f:Dictionary)->void:
 	if f.seal or f.bound: return
@@ -743,7 +759,7 @@ func motion(f:Dictionary)->void:
 			f.float_ticks+=1
 		else: f.vy=mini(39,f.vy+2)
 	if Oracle.trapped(self,f) and not f.stun and f.act<0:
-		var delta:int=f.vx*3+f.slow_rest
+		var delta:int=f.vx*2+f.slow_rest
 		f.x+=delta/5
 		f.slow_rest=delta%5
 	else:
@@ -787,6 +803,7 @@ func move_toward_int(v:int)->int:
 	return v-signi(v)*mini(2,absi(v))
 
 func separate()->void:
+	if fighters[0].reveal_ticks or fighters[1].reveal_ticks: return
 	var a=fighters[0]
 	var b=fighters[1]
 	if (a.descent and not a.ground) or (b.descent and not b.ground): return
@@ -963,20 +980,28 @@ func stats(f:Dictionary)->Dictionary:
 	var p=roster[f.id]
 	if f.get("helper",false): return Allies.STATS
 	if f.dragon:
+		p=p.dragon
 		return p.stats.merged({"atk":p.stats.atk*(100+Twins.blood_bonus(f))/100.0,
-			"def":p.stats.def*(1.10 if f.dragon_defense else 1.0)},true)
+			"def":p.stats.def*(1.05 if f.dragon_defense else 1.0)},true)
 	if f.reads: return p.stats.merged({"atk":p.stats.atk*(1+0.07*f.reads)},true)
 	return p.forms.royal.stats if f.form_ticks else p.stats
 
 func scaled(a:Dictionary,d:Dictionary,ratio:float)->float:
-	return attack(a,ratio)/defense(d)
+	return attack(a,ratio)*damage_factor(a,d)
+
+# Both stats are points. Penetration cancels defense before separate damage reductions.
+static func armor_factor(armor:float,penetration:float)->float:
+	return (100.0-clampf(armor-penetration,0.0,100.0))/100.0
 
 func defense(d:Dictionary)->float:
+	return stats(d).def*(Endless.defense(elapsed) if immortal(d) else 1.0)
+
+func damage_factor(a:Dictionary,d:Dictionary)->float:
 	var reduction:float=(d.beads*0.02+(0.10 if d.grace else 0.0)) if d.id==6 else 0.0
-	return stats(d).def/(1.0-reduction)*(Endless.defense(elapsed) if immortal(d) else 1.0)
+	return armor_factor(defense(d),stats(a).pen)*(1.0-reduction)
 
 func attack(a:Dictionary,ratio:float)->float:
-	var value:float=stats(a).atk*ratio*100.0
+	var value:float=stats(a).atk*ratio
 	if a.id==6: value*=1.0+a.beads*0.03+(0.15 if a.grace else 0.0)
 	if immortal(a): value*=Endless.attack(elapsed)
 	if a.boost: value*=1.15
@@ -1020,7 +1045,7 @@ func tick_projectiles()->void:
 				shot.pierced=true
 				strike(fighters[shot.who],d,shot.id,shot)
 			var inside:bool=shot.x>=MIN_X and shot.x<=MAX_X
-			if Oracle.active(self): inside=shot.x>=Oracle.LEFT and shot.x<=Oracle.RIGHT
+			if Oracle.active(self): inside=shot.x>=realm_bounds.x and shot.x<=realm_bounds.y
 			if shot.reach>0 and inside: remaining.append(shot)
 			elif fighters[shot.who].orb_cast==shot.cast: fighters[shot.who].chase=0
 		elif box.intersects(hurtbox(d)):
@@ -1046,7 +1071,7 @@ func strike(a:Dictionary,d:Dictionary,id:int,shot:Dictionary={})->void:
 	var airborne:bool=not a.ground or not d.ground
 	var ratio:float=shot.get("ratio",m.ratio)
 	if a.id==6 and id==3 and not a.empowered: ratio=0.78
-	if a.roar and id not in [15,21]: ratio*=1.12
+	if a.roar and id not in [15,21]: ratio*=p.roar_multiplier
 	var link:bool=p.trait=="roar" and not d.link_used and d.received in p.fist_moves and id in p.ruler_moves
 	if link: ratio*=1.15
 	var broke:=false
@@ -1128,8 +1153,8 @@ func strike(a:Dictionary,d:Dictionary,id:int,shot:Dictionary={})->void:
 				d.stun=30
 	if p.trait=="shengjun":
 		if not d.poison: d.toxin_due=60
-		d.poison=240
-		d.stacks=3 if id==21 else mini(3,d.stacks+1)
+		d.poison=p.toxin_ticks
+		d.stacks=mini(p.toxin_limit,d.stacks+(p.acid_stacks if id==21 else 1))
 		event("poison",d,d.stacks,"慢性侵蚀")
 		if not protected and m.kind=="seal" and not d.immune_seal and not d.seal:
 			d.seal=150
@@ -1162,7 +1187,7 @@ func strike(a:Dictionary,d:Dictionary,id:int,shot:Dictionary={})->void:
 		d.link_used=true
 		event("link",a,0,p.passive.name)
 	d.received=id
-	var base:float=a.cast_attack*ratio/defense(d) if m.kind=="twins" else scaled(a,d,ratio)
+	var base:float=a.cast_attack*ratio*damage_factor(a,d) if m.kind=="twins" else scaled(a,d,ratio)
 	var combo_count:int=d.combo-int(follows_slam)
 	var total:=roundi(base*maxi(48,108-maxi(1,combo_count)*8)/100.0)
 	if barrage:

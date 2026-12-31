@@ -1,5 +1,7 @@
 # The ANGER OF ZHICHENG · v0.8.2 好友联机指南
 
+> 这是 v0.8.2 旧版说明。请查看 [v0.8.3 联机指南](online083.md)和[最新操作与数值](0.8.3.md)。
+
 [在线游玩](https://henrypandragon.github.io/THE-ANGER-OF-ZHICHENG/) · [Windows 下载](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/download/v0.8.2/The-ANGER-OF-ZHICHENG.zip) · [全部下载](https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/releases/tag/v0.8.2)
 
 第一次联机建议直接用「快捷联机」。两个人各用一台设备，无需注册账号、安装房间服务或填写 IP。Windows 客户端、电脑浏览器和手机浏览器可以混合使用。两个人共用一台电脑时，请改选「单机模式 → 双人对战」。

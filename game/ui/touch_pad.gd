@@ -117,7 +117,7 @@ func handle(page,e:InputEvent)->void:
 	if page.duel.intro:
 		page.press(KEY_ENTER)
 		return
-	if page.mode==page.Match.REPLAY: return
+	if page.mode==page.Match.REPLAY or page.duel.spectator: return
 	if page.mode==page.Match.LAB and page.picks[0]==5 and Rect2(1536,364,144,82).has_point(pos):
 		page.press(KEY_F9)
 		return
@@ -127,7 +127,7 @@ func handle(page,e:InputEvent)->void:
 	press(e.index,pos)
 
 func paint(page)->void:
-	if page.mode==page.Match.REPLAY or page.duel.intro or page.duel.outro: return
+	if page.mode==page.Match.REPLAY or page.duel.spectator or page.duel.intro or page.duel.outro: return
 	if not page.duel.sim.dance.is_empty(): return
 	if page.mode==page.Match.LAB:
 		if page.picks[0]==5:
@@ -151,16 +151,24 @@ func paint(page)->void:
 		var pos:=center(i)
 		var radius:float=RADII[i]*scale_factor
 		var pressed:=touches.values().any(func(t): return t.index==i)
-		var cd:int=f.invert_cd if i==1 and f.id==6 else f.spec_cd if i==5 and f.id==6 else f.burst_cd if i==8 else (f.wrath_cd if i==1 and f.dragon else (f.summon_cd if i==6 and f.id==5 and not f.dragon else 0))
+		if i==8 and page.duel.sim.Oracle.trapped(page.duel.sim,f):
+			page.draw_circle(pos,radius,Color(0.12,0.14,0.17,opacity))
+			page.draw_arc(pos,radius-4,0,TAU,48,Color("66717f"),4,true)
+			page.label("封锁",pos.x,pos.y+11,31*scale_factor,Color("aab9c7"),true)
+			continue
+		var cd:int=f.invert_cd if i==1 and f.id==6 else f.spec_cd if i==5 and f.id==6 else f.burst_cd if i==8 else (f.wrath_cd if i==1 and f.dragon else (f.summon_cd if i==6 and f.id==5 else 0))
 		if cd>0:
 			page.draw_circle(pos,radius,Color(0.12,0.14,0.17,opacity))
-			page.draw_arc(pos,radius-4,-PI/2,-PI/2+TAU*(1.0-cd/(600.0 if i==5 else 480.0 if i==8 or f.id==6 else (300.0 if i==1 else 180.0))),48,Color("acb9c9"),6,true)
+			page.draw_arc(pos,radius-4,-PI/2,-PI/2+TAU*(1.0-cd/(600.0 if i==5 else 480.0 if i==8 or f.id==6 else (300.0 if i==1 or f.dragon else 180.0))),48,Color("acb9c9"),6,true)
 			page.label("%.1f"%(cd/60.0),pos.x,pos.y+11,32,Color("b6bac1"),true)
 			continue
 		var can_chase:bool=f.chase and (f.id!=6 or f.beads>0)
 		var charged:bool=(i==7 and page.duel.sim.ultimate_ready(f)) or (i==8 and f.power>=100 and f.stun and f.combo) or (i==0 and can_chase)
 		var lit:=pressed or charged
 		var disabled:bool=(f.id==6 and (i==1 and f.beads<3 or i==6 and f.beads<1)) or (i==8 or i==6) and f.power<100 or i==7 and f.ring<1000 or i==1 and f.id==5 and not f.dragon and (f.power<300 or not page.duel.sim.allies[f.seat].is_empty())
+		if i==6 and f.id==5 and not f.dragon:
+			var foe=page.duel.sim.target(f)
+			if not f.ground or not page.duel.sim.Twins.in_range(f,foe.x,foe.y): disabled=true
 		if disabled: lit=false
 		page.draw_circle(pos,radius,Color(Color("232834") if disabled else Color("ae3017") if lit else Color("0c1728"),opacity))
 		page.draw_arc(pos,radius,0,TAU,48,Color(COLOR if lit or i>=6 else Color("d5e3eb"),opacity),6 if lit else 3,true)

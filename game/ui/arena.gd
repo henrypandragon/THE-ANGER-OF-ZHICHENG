@@ -686,8 +686,10 @@ func hud()->void:
 		plate(Rect2(x-26,28,774,135),Color("0c101bec"),24)
 		var name_x:int=x+12 if not side else x+720-p.title.length()*37
 		label(p.title,name_x,75,36)
-		var tag:=("P1" if side==0 else ("P2" if duel.mode==Match.LOCAL else "CPU"))
-		label(tag,x+203 if not side else x+467,73,21,GOLD)
+		var tag:="P%d"%(side+1)
+		if duel.mode==Match.LAB and side: tag="假人"
+		elif duel.drivers[side]>=0: tag="AI·"+Match.TIERS[duel.drivers[side]]
+		label(tag,x+207 if not side else x+442,73,19,GOLD)
 		for i in 2:
 			var px:=x+666+i*37 if not side else x+18+i*37
 			diamond(px,57,13,GOLD)
@@ -718,7 +720,7 @@ func hud()->void:
 			if amount>2:
 				plate(Rect2(left_edge,998,amount,21),gauge,minf(6,amount*0.4))
 			if amount>=157: line(left_edge+7,999,left_edge+156,999,IVORY,3)
-		label("脱困 %.1f s"%(f.burst_cd/60.0) if f.burst_cd else ("脱困就绪" if f.power>=100 else "脱困需一格"),charge+244,1040,17,DIM,true)
+		label("脱困封锁" if Sim.Oracle.trapped(sim,f) else "脱困 %.1f s"%(f.burst_cd/60.0) if f.burst_cd else ("脱困就绪" if f.power>=100 else "脱困需一格"),charge+244,1040,17,DIM,true)
 		var rate:int=sim.crit_rate(f)
 		label("暴击率 %d%%"%rate,charge+69,1040,17,GOLD if rate>p.stats.crit else DIM,true)
 		var rx:=x+599 if not side else x+93
@@ -728,18 +730,20 @@ func hud()->void:
 			var text:String="数牢 "+("%.1fs"%(f.invert_cd/60.0) if f.invert_cd else ("就绪" if f.beads>=3 else "缺珠"))
 			text+="   道法 "+("%.1fs"%(f.spec_cd/60.0) if f.spec_cd else "就绪")
 			if f.chase and f.beads: text+="   J 追斩"
-			label(text,x+(300 if side else 437),72,20,gauge,true)
+			label(text,x+(270 if side else 465),72,18,gauge,true)
 		elif p.trait=="guoshi":
 			if f.dragon:
 				res="%s  攻+%d%%"%[Sim.Twins.BLOOD_NAMES[Sim.Twins.blood_rank(f)-1],Sim.Twins.blood_bonus(f)]
 			else:
-				res="通灵 %.1fs"%(f.summon_cd/60.0) if f.summon_cd else "通灵"
+				var foe=sim.target(f)
+				res="通灵 %.1fs"%(f.summon_cd/60.0) if f.summon_cd else ("通灵 · 过远" if not Sim.Twins.in_range(f,foe.x,foe.y) else ("通灵" if f.ground else "通灵 · 落地"))
 			var state:String="扑进" if f.dragon else "墨步"
 			state+=" %.1fs"%(f.spec_cd/60.0) if f.spec_cd else " 就绪"
-			if f.dragon_defense: state+="    防+10%% %.1fs"%(f.dragon_defense/60.0)
+			if f.dragon and f.summon_cd: state+="  剑袭 %.1fs"%(f.summon_cd/60.0)
+			if f.dragon_defense and not f.chase: state+="  防+5%% %.1fs"%(f.dragon_defense/60.0)
 			if f.chase: state+=("  J 崩拳 %.1fs" if f.dragon else "  J 横斩 %.1fs")%(f.chase/60.0)
 			elif sim.ultimate_ready(f): state+="  合击"
-			label(state,x+(300 if side else 437),72,21,gauge,true)
+			label(state,x+(270 if side else 465),72,17 if state.length()>19 else 20,gauge,true)
 		elif p.ammo:
 			var eye:String="预知眼  %.1fs"%(f.eye_cd/60.0) if f.eye_cd else ("预知中" if f.parry and f.eye else "预知眼  自动")
 			if f.reads: eye+="  攻+%d%%"%(f.reads*7)
@@ -764,7 +768,7 @@ func hud()->void:
 		label(res,rx,1018,21 if f.dragon else 24,gauge,true)
 		var ailments:=PackedStringArray()
 		if f.invert: ailments.append("倒错 · 左右互换 %.1fs"%(f.invert/60.0))
-		if Sim.Oracle.trapped(sim,f): ailments.append("移速 60%")
+		if Sim.Oracle.trapped(sim,f): ailments.append("移速 40%")
 		if f.bound: ailments.append("眩晕 %.1fs   横斩可防反"%(f.stun/60.0))
 		if sim.armored(f): ailments.append("霸体")
 		if f.poison: ailments.append("中毒 ×%d   %.1fs   攻击 −10%%"%[f.stacks,f.poison/60.0])
@@ -787,7 +791,7 @@ func hud()->void:
 		plate(Rect2(735,174,450,51),Color("0b121ced"))
 		label("得分  %d    /    操作  %d"%[Sim.Endless.points(sim.score[0]),sim.score[0].tech],960,210,25,IVORY,true)
 	else: label("第 %d 回合"%duel.round_no if duel.mode!=Match.LAB else "训练",960,146,20,IVORY,true)
-	var mode_name=Match.TIERS[duel.tier] if duel.mode==Match.SOLO else ["","训练","双人","回放","无尽"][duel.mode]
+	var mode_name="观战" if duel.spectator else Match.TIERS[duel.tier] if duel.mode==Match.SOLO else ["","训练","双人","回放","无尽"][duel.mode]
 	plate(Rect2(820,969,280,79),Color("060c15e8"))
 	if online_seat>=0:
 		label("联机 P%d  /  离开"%(online_seat+1),960,1020,26,GOLD,true)

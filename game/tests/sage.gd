@@ -14,7 +14,7 @@ func _initialize()->void:
 	a.hp=1000
 	s.step(B.SPEC,0)
 	check(a.beads==4 and a.hp==1398 and a.grace==600 and a.spec_cd==600,"grace")
-	check(is_equal_approx(s.attack(a,1),15500.0*1.27) and is_equal_approx(s.defense(a),103.0/0.82),"additive rates")
+	check(is_equal_approx(s.attack(a,1),155.0*1.27) and is_equal_approx(s.damage_factor(d,a),0.82),"additive rates")
 	advance(s,18)
 	s.step(B.U,0)
 	check(a.beads==1 and a.invert_cd==480,"invert spend")
@@ -44,20 +44,18 @@ func _initialize()->void:
 	d=s.fighters[1]
 	a.beads=2
 	s.step(B.I,0)
-	advance(s,29)
-	check(s.projectiles.is_empty() and not a.power and a.beads==1,"30 frame startup")
-	s.step(0,0)
-	check(s.projectiles.size()==1,"launch")
+	check(s.projectiles.size()==1 and a.age==0 and not a.power and a.beads==1,"launch on input tick")
+	check(s.projectiles[0].x==472 and a.chase>0,"instant meteor already moving")
 	advance(s,16)
 	while s.freeze: s.step(0,0)
 	advance(s,3)
-	check(d.hp==2600-208 and s.projectiles.size()==1 and s.projectiles[0].x>d.x,"pierce once")
+	check(d.hp==2600-220 and s.projectiles.size()==1 and s.projectiles[0].x>d.x,"pierce once")
 	while s.freeze: s.step(0,0)
 	var x:int=s.projectiles[0].x
 	s.step(B.J,0)
 	check(s.crossing(a) and a.dir==-1 and a.x==x and not a.beads,"blink at orb and face enemy")
 	advance(s,12)
-	check(d.hp<2392,"pursuit hit")
+	check(d.hp<2361,"pursuit hit")
 	s=fight(6,4,-1050,2890)
 	a=s.fighters[0]
 	d=s.fighters[1]
@@ -75,12 +73,12 @@ func _initialize()->void:
 	resumed.restore(snap)
 	advance(resumed,Sim.Oracle.REVEAL)
 	check(s.snapshot()==resumed.snapshot() and s.left==clock-16 and d.hp==997 and a.true_hits==0,"warp settles before damage, replay agrees")
-	check(a.realm==420 and not a.beads and not a.ring and a.x==-480 and d.x==2400,"realm extent and duration")
+	check(a.realm==420 and not a.beads and not a.ring and a.x==-1050 and d.x==2890,"realm extent and duration")
 	d.x=1600
 	s.step(0,B.LEFT)
 	check(d.hp==992 and a.true_hits==5 and s.last_hit==1,"five independent true hits")
 	advance(s,4,0,B.LEFT)
-	check(d.x==1600-3*packs[4].speed,"60% horizontal speed")
+	check(d.x==1600-2*packs[4].speed,"40% horizontal speed")
 	var clone=fight(6,4)
 	clone.restore(s.snapshot())
 	advance(s,415)

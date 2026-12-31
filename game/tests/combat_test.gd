@@ -395,7 +395,7 @@ func dance_checks()->void:
 	var finish:=B.DOWN|B.I
 	var start:int=packs[1].moves[21].start
 	var cues:=[0,14,26,42,55,72]
-	var lethal:=roundi(145*3.25*100/82)
+	var lethal:=roundi(145*3.25)
 	for hp in [950,lethal,89,1]:
 		var s=fight(1,0)
 		var a=s.fighters[0]
@@ -453,7 +453,7 @@ func dance_checks()->void:
 	reduced.fighters[0].ring=1000
 	at_hit(reduced,B.J)
 	at_hit(reduced,finish)
-	check(reduced.score[0].damage==roundi(145*0.32*100/82)+roundi(145*3.25*92/82) and reduced.score[0].hits==2,"scale once before split")
+	check(reduced.score[0].damage==roundi(145*0.32)+roundi(145*3.25*0.92) and reduced.score[0].hits==2,"scale once before split")
 	var whiff=fight(1,0,150,1750)
 	whiff.fighters[0].power=300
 	whiff.fighters[0].ring=1000
@@ -515,7 +515,7 @@ func roster_checks()->void:
 	at_hit(fire,B.DOWN|B.U)
 	var hp:int=fire.fighters[1].hp
 	advance(fire,54)
-	check(fire.fighters[1].hp==hp-roundi(145*0.58*100/82) and fire.fighters[1].fuse==0,"fuse explodes exactly once")
+	check(fire.fighters[1].hp==hp-roundi(145*0.58) and fire.fighters[1].fuse==0,"fuse explodes exactly once")
 	var warp=fight(0,4,Sim.MAX_X-175,Sim.MAX_X)
 	at_hit(warp,B.U)
 	warp.step(B.SPEC,0)

@@ -17,9 +17,11 @@ var leave_at:=0
 var open:=false
 var settings:=ConfigFile.new()
 const Cloud=preload("res://net/peer_cloud.gd")
-const HELP="https://github.com/henrypandragon/THE-ANGER-OF-ZHICHENG/blob/v0.8.2/docs/online.md"
 const SITE="https://henrypandragon.github.io/THE-ANGER-OF-ZHICHENG/"
 var quick:=true
+var private_mode:=false
+const DEV="0.8.3-dev"
+const DEVICES="https://login.tailscale.com/admin/machines"
 var invitation:=""
 const FILE="user://friend-room.cfg"
 
@@ -27,16 +29,6 @@ func install(page)->void:
 	gate.finished.connect(checked.bind(page))
 	settings.load(FILE)
 	var address:="ws://127.0.0.1:8787"
-	if OS.has_feature("web"):
-		var host=str(JavaScriptBridge.eval("location.host",true))
-		if host.ends_with(":8765"):
-			address="ws://"+host.trim_suffix(":8765")+":8787"
-			quick=false
-		var fragment=str(JavaScriptBridge.eval("location.hash",true))
-		if fragment.begins_with("#room="): invitation=Cloud.normalize(fragment)
-		if invitation:
-			quick=true
-			enter.call_deferred(page)
 	url.text=str(settings.get_value("signal","url",address)) if quick else address
 	url.placeholder_text="房间服务地址或房主 IP"
 	code.max_length=320
@@ -54,6 +46,12 @@ func install(page)->void:
 		if field!=options: field.alignment=HORIZONTAL_ALIGNMENT_CENTER
 
 func clean_input(raw:String)->void:
+	if private_mode:
+		var plain:=raw.strip_edges().to_upper().replace("-","").replace(" ","")
+		if raw!=plain:
+			code.text=plain
+			code.caret_column=plain.length()
+		return
 	var clean:=Cloud.normalize(raw)
 	if not clean: clean=raw.strip_edges().to_upper().replace(" ","").replace("-","").left(7)
 	if clean!=raw:
@@ -61,13 +59,21 @@ func clean_input(raw:String)->void:
 		code.caret_column=clean.length()
 
 func show_inputs(enable:bool)->void:
-	url.visible=enable and not quick
+	url.visible=enable and not quick and not private_mode
+	code.placeholder_text="粘贴 15 位邀请码" if private_mode else "输入六位房间码"
+	code.add_theme_font_size_override("font_size",22 if private_mode else 30)
 	options.visible=url.visible
 	code.visible=enable
 	if enable: form_enabled(true)
 	if OS.has_feature("web"): Input.emulate_mouse_from_touch=enable
 
 func enter(page)->void:
+	if OS.has_feature("web") or (not page.access.available and not page.test_mode) or open: return
+	if not page.test_mode and not page.access.link.account:
+		page.access.show(page,true)
+		return
+	private_mode=not page.access.link.account.is_empty()
+	quick=not private_mode
 	open=true
 	retry_room=false
 	net=Versus.new(page.roster)
@@ -80,7 +86,9 @@ func enter(page)->void:
 		net.room.status="已填入好友房间码，确认后点加入"
 		invitation=""
 	pending_action=""
-	check_required=OS.has_feature("windows") and not page.test_mode
+	# The local development build tests rooms against the exact peer version.
+	# Every published Windows build still has to pass the release gate.
+	check_required=not page.test_mode and ProjectSettings.get_setting("application/config/version")!=DEV
 	if check_required: verify(page)
 	else: show_inputs(true)
 
@@ -154,8 +162,10 @@ func finish(page)->void:
 func poll(page)->void:
 	if not open: return
 	var room=net.room
-	if room.pending:
-		room.poll()
+	# The private transport delivers its events before this poll. Handle a
+	# terminal event even if it cleared pending between game frames.
+	if room.pending or room.token or (not code.editable and code.visible):
+		if room.pending: room.poll()
 		if not room.pending:
 			var error:String=room.status
 			if net.playing:
@@ -197,16 +207,19 @@ func render(page)->void:
 		selection(page,info)
 		return
 	page.header("好友对战","P E E R    /    1   V   1")
-	page.button("guide","联机说明",Rect2(1370,33,212,73),false,27)
+	page.button("guide","共享设备 ↗" if private_mode else "联机说明",Rect2(1370,80,212,65),false,25)
 	page.plate(Rect2(142,186,1636,758),Color("070f1af2"),16)
 	page.line(197,212,1723,212,Color("957343"))
 	form_enabled(not room.pending)
 	if room.pending:
 		page.label("正在连接好友房" if quick else "正在连接房间服务",960,302,39,page.IVORY,true)
 	else:
-		page.button("quick","快捷联机",Rect2(490,235,456,74),quick,30)
-		page.button("custom","局域网 / 自建",Rect2(971,235,456,74),not quick,30)
-	if quick:
+		page.button("private","Tailscale 好友房",Rect2(260,235,460,74),private_mode,30)
+		page.button("quick","公共配对",Rect2(730,235,460,74),quick,30)
+		page.button("custom","局域网 / 自建",Rect2(1200,235,460,74),not quick and not private_mode,30)
+	if private_mode:
+		page.label("首次联机请在「共享设备」里将 zhicheng-game 分享给好友，已在同一网络可直接开房",960,396,27,page.GOLD,true)
+	elif quick:
 		page.label("无需启动服务器　·　双方使用同一版本　·　房主负责战斗判定",960,396,28,page.GOLD,true)
 	page.plate(Rect2(213,467,703,281),Color("172638e6"),12)
 	page.plate(Rect2(975,467,728,281),Color("172638e6"),12)
@@ -217,11 +230,14 @@ func render(page)->void:
 	else:
 		page.button("create","重新创建" if retry_room and last_attempt=="create" else "创建房间",Rect2(290,555,538,88),true,33)
 		page.button("join","重试" if retry_room and last_attempt=="join" else "加入",Rect2(1436,555,204,88),false,32)
-	page.label("创建后分享房间码"+("或邀请链接" if quick else ""),560,699,26,page.IVORY,true)
-	page.label("输入六位房间码"+("，也可以粘贴邀请链接" if quick else ""),1340,699,26,page.IVORY,true)
+	page.label("开房后复制邀请码发给好友" if private_mode else "创建后分享六位房间码",560,699,26,page.IVORY,true)
+	if private_mode:
+		if not room.pending: page.button("paste","粘贴并加入",Rect2(1130,660,395,65),false,26)
+		page.label("无需填写 IP 或运行服务器。无法共享设备时，两人可改用公共配对。",960,813,25,page.DIM,true)
+	else: page.label("输入六位房间码",1340,699,26,page.IVORY,true)
 	if quick:
 		page.label("使用 PeerJS 公共配对及 Google / Cloudflare STUN。直连双方可见网络地址，请只邀请可信好友。",960,813,24,page.DIM,true)
-	else:
+	elif not private_mode:
 		page.label("房主运行 Host-LAN.cmd，双方填窗口里的地址或房主 IP。127.0.0.1 仅限同一台电脑。",960,813,25,page.DIM,true)
 	page.label(info,960,889,27,page.GOLD,true)
 	page.label("Esc   离开      /      对战中无法单方暂停      /      断线保留 15 秒",960,1019,24,page.DIM,true)
@@ -260,10 +276,10 @@ func selection(page,info:String)->void:
 	page.box(Rect2(79,34,7,73),page.RED)
 	page.label("P E E R    /    1   V   1",108,51,18,page.GOLD,false,true)
 	page.label("好友对战",105,108,44)
-	page.label("房间码",655,88,28,page.GOLD)
-	page.label(room.code if room.token else "······",895,93,49,page.IVORY,true,true)
-	page.button("copy","复制房间码",Rect2(1040,40,222,69),false,25)
-	if quick: page.button("invite","复制邀请链接",Rect2(1280,40,267,69),false,25)
+	page.label("邀请码" if private_mode else "房间码",521,88,28,page.GOLD)
+	page.label(room.code if room.token else "······",822,93,31 if private_mode else 49,page.IVORY,true,true)
+	page.button("copy","复制邀请码" if private_mode else "复制房间码",Rect2(1040,40,222,69),false,25)
+	if private_mode: page.button("guide","共享设备 ↗",Rect2(1280,40,267,69),false,25)
 	page.button("back","Esc   返回",Rect2(1636,40,204,69),false,25)
 	page.line(0,142,1920,142,Color("af8958"))
 	page.line(0,842,1920,842,Color("af8958"))
@@ -285,7 +301,7 @@ func selection(page,info:String)->void:
 		if net.can_start(): page.button("start","开始对战",Rect2(1033,874,410,90),true,33)
 		else: page.label("双方准备后由房主开战",1250,932,28,page.DIM,true)
 	else:
-		page.label("将房间码发给好友，等待对方加入",960,934,31,page.IVORY,true)
+		page.label("将邀请码发给好友，等待对方加入" if private_mode else "将房间码发给好友，等待对方加入",960,934,31,page.IVORY,true)
 	page.label(result+info,960,1025,25,page.GOLD,true)
 
 func action(page,id:String)->void:
@@ -302,16 +318,29 @@ func action(page,id:String)->void:
 			else: result="请手动打开 "+Release.PAGE
 		return
 	if id=="guide":
-		if OS.shell_open(HELP)!=OK: room.status="请查看下载包中的 Online-Guide.txt"
+		if private_mode:
+			if OS.shell_open(DEVICES)!=OK: room.status="请在 Tailscale 管理页共享游戏设备"
+			return
+		var guide:=OS.get_executable_path().get_base_dir().path_join("Online-Guide.txt")
+		if not FileAccess.file_exists(guide) or OS.shell_open(guide)!=OK: room.status="请查看下载包中的 Online-Guide.txt"
 		return
 	if id=="abort" and not room.token:
 		room.stop("已取消连接，可重新尝试")
 		form_enabled(true)
 		return
+	if id=="paste" and private_mode and not room.pending:
+		var pasted:=DisplayServer.clipboard_get().strip_edges().to_upper().replace("-","").replace(" ","")
+		if pasted.length()!=15:
+			room.status="剪贴板中没有 15 位邀请码，请让房主复制邀请码"
+			return
+		code.text=pasted
+		id="join"
 	match id:
-		"quick","custom":
+		"quick","custom","private":
 			if room.pending: return
+			private_mode=id=="private"
 			quick=id=="quick"
+			code.clear()
 			room.status=""
 			retry_room=false
 			show_inputs(true)
@@ -325,6 +354,13 @@ func action(page,id:String)->void:
 				verify(page)
 				return
 			var value:=code.text.strip_edges().to_upper() if id=="join" else ""
+			if private_mode:
+				if id=="join" and value.length()!=15:
+					room.status="请粘贴好友发来的 15 位邀请码"
+					return
+				room.private_room(page.access.link,value)
+				form_enabled(not room.pending)
+				return
 			if id=="join" and (value.length()!=6 or (quick and not Cloud.normalize(value))):
 				room.status="请核对六位房间码"
 				return
@@ -345,13 +381,10 @@ func action(page,id:String)->void:
 				if not page.test_mode: settings.save(FILE)
 				room.open(address,value,servers)
 			form_enabled(not room.pending)
-		"copy","invite":
+		"copy":
 			if room.token:
-				var shared:String=room.code
-				if id=="invite" and quick:
-					shared=SITE+"#room="+room.code
-				DisplayServer.clipboard_set(shared)
-				room.status="已复制邀请链接" if id=="invite" else "房间码已复制    "+room.code
+				DisplayServer.clipboard_set(room.code)
+				room.status="邀请码已复制" if private_mode else "房间码已复制"
 		"next","prev":
 			if not net.ready[room.seat]: net.choose(posmod(net.picks[room.seat]+(1 if id=="next" else -1),page.roster.size()),false)
 		"ready":

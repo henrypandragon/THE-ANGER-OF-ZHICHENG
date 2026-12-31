@@ -1,5 +1,8 @@
 extends RefCounted
-# One room per client. Only SDP and ICE use WebSocket. Gameplay always uses DTLS.
+# Legacy rooms use WebRTC. Private invites carry the same frames over tsnet.
+const TailLink=preload("res://net/tail_link.gd")
+var bridge:TailLink
+var session:=0
 const Cloud=preload("res://net/peer_cloud.gd")
 var cloud:Cloud
 signal message(data:PackedByteArray)
@@ -23,6 +26,46 @@ var deadline:=0
 var next_ping:=0
 var received:=0
 
+func private_room(link:TailLink,invite:String="")->void:
+	stop()
+	if OS.has_feature("web") or link.account.is_empty(): return
+	bridge=link
+	bridge.serial+=1
+	session=bridge.serial
+	bridge.event_received.connect(tail_event)
+	code=invite
+	seat=int(invite!="")
+	token=""
+	pending=true
+	deadline=Time.get_ticks_msec()+16000
+	status="正在连接好友…" if seat else "正在创建好友房…"
+	if not bridge.send({"op":"join" if seat else "host","id":session,"value":invite}):
+		stop("联机组件不可用，请重新登录")
+
+func tail_event(e:Dictionary)->void:
+	if not pending or int(e.get("id",0))!=session: return
+	match e.get("op",""):
+		"hosted":
+			code=e.value
+			token=code
+			deadline=0
+			status="已开房，复制邀请码发给好友"
+		"connected":
+			live=true
+			token=code
+			status="Tailscale 已连接"
+			deadline=0
+			connected.emit()
+		"data":
+			if live:
+				var d:=Marshalls.base64_to_raw(e.data)
+				if d.size()==13: message.emit(d)
+		"away":
+			live=false
+			status="连接中断，等待重连"
+			deadline=Time.get_ticks_msec()+15000
+		"error": stop(e.value)
+
 func quick(join_code:String="",servers:Array=[])->void:
 	var clean:=Cloud.normalize(join_code)
 	if join_code!="" and clean=="":
@@ -32,6 +75,7 @@ func quick(join_code:String="",servers:Array=[])->void:
 
 func open(url:String,join_code:String="",servers:Array=[])->void:
 	stop()
+	if OS.has_feature("web"): return
 	endpoint=url.strip_edges()
 	seat=int(not join_code.is_empty())
 	code=join_code.strip_edges().to_upper()
@@ -62,6 +106,10 @@ func drop_peer()->void:
 	live=false
 
 func stop(reason:String="")->void:
+	if bridge:
+		bridge.event_received.disconnect(tail_event)
+		bridge.send({"op":"leave","id":session})
+		bridge=null
 	if cloud and live and channel:
 		channel.put_packet(PackedByteArray([254]))
 	if ws:
@@ -143,6 +191,10 @@ func add_ice(d:Dictionary)->void:
 
 func send(data:PackedByteArray)->void:
 	if not live: return
+	if bridge:
+		if not bridge.send({"op":"data","id":session,"data":Marshalls.raw_to_base64(data)}):
+			stop("联机组件连接中断")
+		return
 	if not channel or channel.get_ready_state()!=WebRTCDataChannel.STATE_OPEN or channel.put_packet(data)!=OK: reconnect()
 
 func reconnect()->void:
@@ -182,8 +234,10 @@ func poll()->void:
 	if not pending: return
 	var now:=Time.get_ticks_msec()
 	if deadline and now>=deadline:
-		stop(cloud.timeout(self) if cloud else "连接超时。请检查房间服务、网络及中继配置")
+		if bridge: stop("连接超时，请确认好友在线且已共享设备")
+		else: stop(cloud.timeout(self) if cloud else "连接超时。请检查房间服务、网络及中继配置")
 		return
+	if bridge: return
 	if retry and now>=retry: dial()
 	if ws: poll_signal(now)
 	if not pending: return

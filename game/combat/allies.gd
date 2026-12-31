@@ -2,7 +2,7 @@ extends RefCounted
 const SCALE=0.88
 const HEIGHT=195
 const HALF_WIDTH=94
-const STATS={"crit":0,"hp":2000,"def":85,"atk":120}
+const STATS={"crit":0,"hp":2000,"def":8,"pen":5,"atk":120}
 const Stage=preload("res://combat/skybridge.gd")
 
 # Companion identity and AI timers live entirely inside the rollback snapshot.
@@ -27,7 +27,7 @@ static func contact(sim,f,box:Rect2i,shot:Dictionary={})->void:
 	var ratio:float=shot.get("ratio",m.ratio)
 	if f.id==6 and f.act==3 and not f.empowered and shot.is_empty(): ratio=0.78
 	if shot.get("kind","")=="barrage": ratio/=6.0
-	if f.roar and f.act not in [15,21]: ratio*=1.12
+	if f.roar and shot.get("id",f.act) not in [15,21]: ratio*=sim.profile(f).roar_multiplier
 	var n:=mini(a.hp,sim.packet_damage(f,a,roundi(sim.scaled(f,a,ratio))))
 	if pet:
 		f.connected=true

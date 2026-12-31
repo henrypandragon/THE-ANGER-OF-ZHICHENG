@@ -27,7 +27,7 @@ func _initialize():
 	var user=sim.fighters[0]
 	var foe=sim.fighters[1]
 	sim.strike(foe,user,0)
-	check(foe.ring==36 and user.ring==0,"active charge only")
+	check(foe.ring==45 and user.ring==0,"active charge only")
 	var meter=user.power
 	sim.freeze=0
 	sim.step(B.O|B.L,0)
@@ -79,7 +79,7 @@ func _initialize():
 	sim.step(0,0)
 	check(user.dragon and user.descent and user.hp==1119 and not user.stun,"auto conversion")
 	for i in 60: sim.tick_status(user)
-	check(user.hp==1167,"regen")
+	check(user.hp==1151,"regen")
 	advance(sim,110)
 	check(user.act==-1 and not user.descent,"landing")
 	user.x=510
@@ -87,19 +87,19 @@ func _initialize():
 	user.power=100
 	sim.step(B.I,0)
 	advance(sim,12)
-	check(user.chase==120 and user.power==0,"phantom hit")
+	check(user.chase==120 and user.power==0 and user.summon_cd==288,"phantom hit")
 	var hp=foe.hp
 	var end=user.echo_end
 	sim.step(B.J,0)
 	advance(sim,24)
 	print("SUMMARY fist damage ",hp-foe.hp," end ",end," pos ",user.x)
-	check(hp-foe.hp==259 and user.chase==0,"chase hit")
+	check(hp-foe.hp==roundi(176 * 1.45 * 0.84 * 0.92) and user.chase==0,"chase hit")
 	advance(sim,80)
 	var pre=foe.hp
 	sim.step(B.U,0)
 	advance(sim,24)
 	print("SUMMARY U damage ",pre-foe.hp)
-	check(pre-foe.hp==200 and user.wrath_cd>0,"free U")
+	check(pre-foe.hp==roundi(176 * 1.05 * 0.84) and user.wrath_cd>0,"free U")
 	advance(sim,65)
 	user.ring=1000
 	sim.step(B.DOWN|B.I,0)

@@ -19,7 +19,7 @@ func _initialize()->void:
 			check(v.hp==2800 and s.fighters[0].stun==26 and v.eye_cd==298,"ordinary stun")
 			advance(s,14,0,B.O)
 			s.strike(s.fighters[0],v,0)
-			check(v.hp==2800-roundi(195*0.32*50/94),"chip in CD")
+			check(v.hp==2800-roundi(195*0.32*0.50),"chip in CD")
 			advance(s,4+293)
 			check(v.eye_cd==0,"CD expiry")
 	var eye=fight()
@@ -57,7 +57,7 @@ func _initialize()->void:
 	var sim=m.sim
 	var bot=sim.fighters[1]
 	check(m.tier==2 and bot.power==300,"hard full meter")
-	check(is_equal_approx(sim.scaled(bot,sim.fighters[0],1.0),sim.stats(bot).atk*150.0/sim.stats(sim.fighters[0]).def),"scaling")
+	check(is_equal_approx(sim.scaled(bot,sim.fighters[0],1.0),sim.stats(bot).atk*1.50*0.74),"scaling")
 	sim.damage(sim.fighters[0],bot,55555)
 	check(bot.hp==packs[3].stats.hp and sim.score[0].damage==55555,"uncapped")
 	# Simulate an extended standoff and then let the real AI finish the run.
